@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  if (window.top !== window.self) { document.body.textContent = 'הדף לא נפתח בתוך אתר אחר.'; return; } // נגד הטמעה בדף זר
   var S = null, sel = null, dirty = false, msgTimer;
   var NAMES = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
   function el(id) { return document.getElementById(id); }
@@ -70,7 +71,8 @@
     call(fn, args, function (s) {
       back();
       var keep = fn !== 'saveDay' && dirty; // שמירת הגדרות לא מוחקת לו"ז שעוד לא נשמר
-      S = s; render(keep); say(fn === 'saveDay' ? (args[3] ? 'הטופס עודכן' : 'הלו"ז נשמר') : fn.indexOf('preview') === 0 ? 'הסיכום נשלח אליך במייל' : 'בוצע');
+      if (fn === 'saveForm') formDirty = false;
+      S = s; render(keep); say(fn === 'saveForm' ? (S.current ? 'הטופס עודכן' : 'נשמר') : fn === 'saveDay' ? (args[3] ? 'הטופס עודכן' : 'הלו"ז נשמר') : fn.indexOf('preview') === 0 ? 'הסיכום נשלח אליך במייל' : 'בוצע');
     }, function (e) { back(); fail(e); });
   }
 
@@ -101,6 +103,7 @@
     if (S.owner) el('mailInfo').textContent = 'סיכום נשלח אל ' + S.recipients.join(', ') + (S.whenComplete ? ' ברגע שכולם ענו' : '') +
       (S.morningHour != null ? (S.whenComplete ? ', ובכל מקרה' : '') + ' למחרת ב-' + S.morningHour + ':00' : '') + '. הנמענים, השעות והנוסחים מוגדרים בקובץ Config בקוד.' + (S.siteUsers.length ? ' לאתר יכולים להיכנס גם: ' + S.siteUsers.join(', ') + '.' : '');
     if (!el('settings').contains(document.activeElement) || !el('roster').value) { el('roster').value = S.roster.join('\n'); el('cohort').value = S.cohort; }
+    if (!formDirty) loadForm();
     renderWeek();
     if (!keepEditor) loadDay();
   }
@@ -122,18 +125,18 @@
   }
 
   function loadDay() {
-    var day = S.schedule[sel] || { events: [], question: '' };
+    var day = S.schedule[sel] || { events: [], question: '', extras: [] };
     el('dayTitle').textContent = 'לו"ז ' + label(sel);
     el('events').textContent = '';
     (day.events.length ? day.events : ['']).forEach(function (e) { addRow(e); });
-    el('question').value = day.question; dirty = false;
+    el('question').value = day.question; dayExtras = extrasEditor(el('dayExtras'), day.extras, function () { dirty = true; }); dirty = false;
 
     var chips = el('chips'); chips.textContent = '';
     S.recent.forEach(function (e) { chips.appendChild(btn('+ ' + e, function () { putEvent(e); })); });
     var last = lastDay(); el('copy').hidden = !last; if (last) el('copy').textContent = 'העתקה מ' + label(last);
 
     var acts = el('acts'), live = S.current && S.current.date === sel, today = sel === S.today, past = sel < S.today; acts.textContent = '';
-    var save = function (pub) { return function () { run(this, 'saveDay', sel, values(), el('question').value, pub); }; };
+    var save = function (pub) { return function () { run(this, 'saveDay', sel, values(), el('question').value, pub, dayExtras()); }; };
     var hint = '';
     if (live) { acts.appendChild(btn('שמירה ועדכון הטופס', save(true), 'main')); hint = 'הלו"ז הזה נמצא עכשיו בטופס. תשובות שכבר נשלחו נשמרות.'; }
     else if (today) {
@@ -144,6 +147,7 @@
       hint = S.autoPublish ? 'הטופס יתעדכן לבד ב' + label(sel) + ' בסביבות ' + S.publishHour + ':00.' : 'ביום עצמו צריך ללחוץ על עדכון הטופס.';
     } else hint = 'היום הזה כבר עבר.' + (day.mailed ? ' סיכום נשלח: ' + day.mailed + '.' : '');
     el('hint').textContent = hint;
+    if (day.published && sel <= S.today) acts.appendChild(btn('הדוח המלא של היום', function () { reports.open(sel, sel, []); }));
     if (day.published) acts.appendChild(btn('שליחת הסיכום רק אליי', function () { run(this, 'previewSummary', sel); }));
     if (sel <= S.today) acts.appendChild(btn('סיכום שבועי רק אליי', function () { run(this, 'previewWeekly', sel); }));
   }
@@ -182,103 +186,67 @@
     return row;
   }
 
-  var T = null;
+  // ---------- שאלות נוספות ----------
+  var KINDS = [['text', 'תשובה חופשית'], ['rating', 'דירוג בכוכבים'], ['choice', 'בחירה אחת'], ['multi', 'כמה בחירות']];
+  function extrasEditor(box, list, changed) {
+    box.textContent = '';
+    var rows = node('div'), add = btn('+ שאלה', function () { row({ q: '', kind: 'text', options: [], required: false }).querySelector('input').focus(); changed(); });
+    function row(x) {
+      var w = node('div', null, 'ex'), q = node('input'), k = node('select'), o = node('textarea'), line = node('div', null, 'row'), lab = node('label', null, 'check'), need = node('input');
+      q.type = 'text'; q.maxLength = 300; q.value = x.q; q.placeholder = 'נוסח השאלה'; q.setAttribute('aria-label', 'נוסח השאלה');
+      KINDS.forEach(function (p) { k.appendChild(new Option(p[1], p[0])); }); k.value = x.kind; k.setAttribute('aria-label', 'סוג השאלה');
+      o.value = x.options.join('\n'); o.placeholder = 'אפשרות אחת בכל שורה'; o.setAttribute('aria-label', 'אפשרויות'); var pick = function () { o.hidden = k.value !== 'choice' && k.value !== 'multi'; }; pick();
+      need.type = 'checkbox'; need.checked = x.required; lab.appendChild(need); lab.appendChild(document.createTextNode('חובה'));
+      var up = btn('↑', function () { if (w.previousElementSibling) { rows.insertBefore(w, w.previousElementSibling); changed(); } }), del = btn('✕', function () { w.remove(); changed(); });
+      up.setAttribute('aria-label', 'הזזה למעלה'); del.setAttribute('aria-label', 'הסרת השאלה');
+      [q, k, o, need].forEach(function (n) { n.addEventListener('input', changed); }); k.addEventListener('change', pick);
+      [k, lab, up, del].forEach(function (n) { line.appendChild(n); }); [q, line, o].forEach(function (n) { w.appendChild(n); });
+      w.read = function () { return { q: q.value.trim(), kind: k.value, options: o.hidden ? [] : o.value.split('\n').map(function (s) { return s.trim(); }).filter(String), required: need.checked }; };
+      rows.appendChild(w); return w;
+    }
+    list.forEach(row); box.appendChild(rows); box.appendChild(add);
+    return function () { return Array.prototype.map.call(rows.children, function (w) { return w.read(); }).filter(function (x) { return x.q; }); };
+  }
+
+  // ---------- לשונית הטופס ----------
+  var dayExtras = function () { return []; }, every = dayExtras, formDirty = false;
+  function loadForm() {
+    var F = S.form, box = el('fixedBox'); formDirty = false; var touch = function () { formDirty = true; };
+    every = extrasEditor(el('everyBox'), F.extras, touch);
+    el('fRating').value = F.rating; el('fNote').value = F.note; el('fNoteOn').checked = F.noteOn; box.textContent = '';
+    F.fixed.forEach(function (f) {
+      var w = node('div', null, 'fx'), t = node('input'), l = node('label', null, 'check'), on = node('input'); t.type = 'text'; t.maxLength = 300; t.value = f.title; t.setAttribute('aria-label', 'ניסוח השאלה');
+      on.type = 'checkbox'; on.checked = f.on; l.appendChild(on); l.appendChild(document.createTextNode('מופיעה בטופס')); w.appendChild(t); w.appendChild(l);
+      t.oninput = touch; on.onchange = touch; w.read = function () { return { key: f.key, title: t.value, on: on.checked }; }; box.appendChild(w);
+    });
+    el('formHint').textContent = S.current ? 'השינוי נכנס מיד לטופס הפתוח עכשיו, של ' + label(S.current.date) + '. מי שכבר ענה לא יתבקש למלא שוב.' : 'השינוי ייכנס בפרסום הבא של הטופס.';
+  }
+  function readForm() {
+    return { rating: el('fRating').value, note: el('fNote').value, noteOn: el('fNoteOn').checked, extras: every(), fixed: Array.prototype.map.call(el('fixedBox').children, function (w) { return w.read(); }) };
+  }
+  ['fRating', 'fNote', 'fNoteOn'].forEach(function (id) { el(id).addEventListener('input', function () { formDirty = true; }); });
+
+  // ---------- לשוניות ----------
+  var VIEWS = ['Plan', 'Form', 'Reports', 'Events', 'Trends'];
   function view(name) {
-    ['Plan', 'People', 'Events'].forEach(function (v) { el('view' + v).hidden = v !== name; el('tab' + v).setAttribute('aria-selected', String(v === name)); });
-    if (name === 'People') loadNames();
-    if (name === 'Events') loadEventNames();
+    VIEWS.forEach(function (v) { el('view' + v).hidden = v !== name; el('tab' + v).setAttribute('aria-selected', String(v === name)); });
+    if (name !== 'Plan' && name !== 'Form') reports.show(name);
   }
   function rate(value) {
     var n = Number(value);
     return node('span', value || '-', 'rate' + (n > 0 ? (n <= S.lowRating ? ' low' : n < S.maxRating - 1 ? ' mid' : '') : ' none'));
   }
-  function loadEventNames() {
-    call('getEventNames', [], function (list) {
-      var dl = el('evNames'), chips = el('evChips'); dl.textContent = ''; chips.textContent = '';
-      list.forEach(function (e, i) {
-        dl.appendChild(new Option(e.name));
-        if (i < 8) chips.appendChild(btn(e.name, function () { el('evq').value = e.name; loadEvent(); }));
-      });
-      if (!list.length) el('eventSum').textContent = 'עוד אין משובים.';
-    });
-  }
-  function loadEvent() {
-    var q = el('evq').value.trim(), box = el('times'), sum = el('eventSum'); box.textContent = ''; sum.textContent = q ? 'טוען...' : '';
-    if (!q) return;
-    call('getEvent', [q], function (r) {
-      if (el('evq').value.trim() !== r.query) return;
-      sum.textContent = r.times.length ? (r.times.length === 1 ? 'פעם אחת' : r.times.length + ' פעמים') + ', ממוצע ' + (r.avg == null ? '-' : r.avg.toFixed(1)) + '.' : 'לא נמצא מופע כזה.';
-      r.times.forEach(function (t) {
-        var c = node('div', null, 'dcard'), h = node('h3', label(t.date) + ' - ' + t.name + ' ');
-        h.appendChild(node('span', t.rated ? 'ממוצע ' + t.avg.toFixed(1) + ', דירגו ' + t.rated : 'בלי דירוג')); c.appendChild(h);
-        t.rows.forEach(function (x) {
-          var p = node('p'); p.appendChild(rate(x.rating)); p.appendChild(node('b', x.name));
-          if (x.note) p.appendChild(document.createTextNode(': ' + x.note));
-          c.appendChild(p);
-        });
-        box.appendChild(c);
-      });
-    });
-  }
-  function loadNames() {
-    call('getTraineeNames', [], function (n) {
-      var s = el('who'), was = s.value; s.textContent = '';
-      s.appendChild(new Option('בחירת חניך', ''));
-      n.active.forEach(function (x) { s.appendChild(new Option(x, x)); });
-      if (n.past.length) { var g = document.createElement('optgroup'); g.label = 'חניכים קודמים'; n.past.forEach(function (x) { g.appendChild(new Option(x, x)); }); s.appendChild(g); }
-      s.value = was; if (s.selectedIndex < 0) s.value = '';
-      loadTrainee();
-    });
-  }
-  function loadTrainee() {
-    var name = el('who').value; T = null; el('days').textContent = ''; el('traineeSum').textContent = name ? 'טוען...' : '';
-    if (!name) return;
-    call('getTrainee', [name], function (t) {
-      if (el('who').value !== t.name) return; // בינתיים נבחר חניך אחר
-      T = t; var s = el('traineeSum'); s.textContent = '';
-      if (!t.days.length) { s.appendChild(node('p', 'עוד אין תשובות של ' + t.name + '.')); return; }
-      s.appendChild(node('p', 'מילא ' + t.days.length + ' ימים. דירוג ממוצע ' + (t.avg == null ? '-' : t.avg.toFixed(1)) + (t.group == null ? '' : ', לעומת ' + t.group.toFixed(1) + ' בכל הקבוצה באותם ימים') + '.'));
-      if (t.missed.length) s.appendChild(node('p', 'לא מילא: ' + t.missed.map(label).join(', ') + '.'));
-      drawDays();
-    });
-  }
-  function drawDays() {
-    if (!T) return;
-    var box = el('days'), q = el('find').value.trim().toLowerCase(), low = el('onlyLow').checked, shown = 0; box.textContent = '';
-    var isLow = function (e) { return Number(e.rating) > 0 && Number(e.rating) <= S.lowRating; };
-    T.days.forEach(function (d) {
-      var texts = [d.general, d.help, d.gaps, d.question, d.reply]; d.events.forEach(function (e) { texts.push(e.name, e.note); });
-      if (q && texts.join('\n').toLowerCase().indexOf(q) < 0) return;
-      if (low && !d.events.some(isLow)) return;
-      shown++;
-      var c = node('div', null, 'dcard'), h = node('h3', label(d.date) + '/' + d.date.slice(0, 4) + ' ');
-      if (d.avg != null) h.appendChild(node('span', 'ממוצע ' + d.avg.toFixed(1) + ', הקבוצה ' + d.group.toFixed(1)));
-      c.appendChild(h);
-      d.events.forEach(function (e) {
-        var p = node('p'); p.appendChild(rate(e.rating));
-        p.appendChild(node('b', e.name)); if (e.note) p.appendChild(document.createTextNode(': ' + e.note));
-        c.appendChild(p);
-      });
-      [['איך היה היום', d.general], ['מה היה עוזר', d.help], ['פערים לוגיסטיים', d.gaps], [d.question, d.reply]].forEach(function (x) {
-        if (!x[1]) return;
-        var p = node('p'); p.appendChild(node('b', x[0] + (/[?]$/.test(x[0]) ? ' ' : ': '))); p.appendChild(document.createTextNode(x[1])); c.appendChild(p);
-      });
-      box.appendChild(c);
-    });
-    if (!shown) box.appendChild(node('p', 'אין ימים שמתאימים לסינון.', 'hint'));
-  }
+  var reports = Reports({ el: el, node: node, btn: btn, label: label, shift: shift, parse: parse, call: call, fail: fail, say: say, rate: rate, view: view, names: NAMES, state: function () { return S; } });
 
   el('question').oninput = function () { dirty = true; };
   function start() { el('loading').hidden = false; call('getState', [], function (s) { S = s; render(); }); }
   el('doInstall').onclick = function () { run(this, 'setup'); };
   el('doUpdate').onclick = function () { run(this, 'setup'); };
   el('tabPlan').onclick = function () { view('Plan'); };
-  el('tabPeople').onclick = function () { view('People'); };
-  el('tabEvents').onclick = function () { view('Events'); };
-  el('who').onchange = function () { loadTrainee(); };
-  el('find').oninput = function () { drawDays(); };
-  el('onlyLow').onchange = function () { drawDays(); };
-  el('evq').onchange = function () { loadEvent(); };
+  ['Form', 'Reports', 'Events', 'Trends'].forEach(function (v) { el('tab' + v).onclick = function () { view(v); }; });
+  el('doForm').onclick = function () { run(this, 'saveForm', readForm()); };
+  el('undoForm').onclick = function () { loadForm(); };
+  window.addEventListener('beforeunload', function (e) { if (dirty || formDirty) e.preventDefault(); });
   el('addEvent').onclick = function () { addRow('', true); };
   el('copy').onclick = function () { copyLast(); };
   el('doSettings').onclick = function () { run(this, 'saveSettings', lines('roster'), el('cohort').value); };
