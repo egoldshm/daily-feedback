@@ -125,6 +125,12 @@
     if (S.authUrl) {
       var ask = node('p', 'חסרה הרשאה לקריאת הטפסים הישנים. '), go = node('a', 'אישור ההרשאה'); go.href = S.authUrl; go.target = '_blank'; go.rel = 'noopener'; ask.appendChild(go); live.appendChild(ask);
     } else if (S.oldError) p('קריאת הטפסים הישנים נכשלה: ' + S.oldError, 'miss');
+    if (S.roster.length && lacks(today)) {
+      var need = node('p', 'חסרה שאלה יומית להיום.', 'need'); need.appendChild(btn('להוספה', function () {
+        if (sel !== S.today) go(S.today); if (sel !== S.today) return;
+        el('askBox').scrollIntoView({ block: 'center' }); el('question').focus({ preventScroll: true });
+      }, 'link')); live.appendChild(need);
+    }
     var acts = node('div', null, 'acts');
     if (shown) acts.appendChild(btn('לדוח המלא', function () { reports.open(shown, shown, []); }));
     if (c && S.links.form) acts.appendChild(btn('העתקת קישור', function () {
@@ -137,16 +143,16 @@
 
   function renderHow() {
     var ol = el('how'); ol.textContent = '';
-    ['מזינים את המופעים של היום ושומרים.', S.autoPublish ? 'בסביבות ' + S.publishHour + ':00 הטופס מתעדכן לבד. אפשר גם לעדכן מיד.' : 'לוחצים על עדכון הטופס.', 'החניכים ממלאים תמיד באותו קישור.', 'התשובות מופיעות בלשונית דוחות.'].forEach(function (t) { ol.appendChild(node('li', t)); });
+    ['מזינים את המופעים ואת השאלה היומית ושומרים.', S.autoPublish ? 'בסביבות ' + S.publishHour + ':00 הטופס מתעדכן לבד. אפשר גם לעדכן מיד.' : 'לוחצים על עדכון הטופס.', 'החניכים ממלאים תמיד באותו קישור.', 'התשובות מופיעות בלשונית דוחות.'].forEach(function (t) { ol.appendChild(node('li', t)); });
   }
 
   function renderWeek() {
     var w = el('week'), start = shift(sel, -parse(sel).getUTCDay()); w.textContent = '';
     var prev = btn('‹', function () { go(shift(sel, -7)); }, 'nav'); prev.setAttribute('aria-label', 'שבוע קודם'); w.appendChild(prev);
     for (var i = 0; i < 7; i++) (function (d, i) {
-      var day = S.schedule[d], b = btn(null, function () { go(d); }, 'day' + (day && day.events.length ? ' has' : '') + (d === sel ? ' on' : '') + (d === S.today ? ' today' : ''));
+      var day = S.schedule[d], b = btn(null, function () { go(d); }, 'day' + (day && day.events.length ? ' has' : '') + (d >= S.today && lacks(day) ? ' noq' : '') + (d === sel ? ' on' : '') + (d === S.today ? ' today' : ''));
       b.appendChild(node('span', "אבגדהוש"[i] + "׳")); b.appendChild(node('small', parse(d).getUTCDate() + '/' + (parse(d).getUTCMonth() + 1))); b.appendChild(node('span', '', 'dot'));
-      b.setAttribute('aria-label', label(d) + (day && day.events.length ? ', יש לו"ז' : '')); if (d === sel) b.setAttribute('aria-current', 'date'); b.dataset.k = 'day' + i; w.appendChild(b);
+      b.setAttribute('aria-label', label(d) + (day && day.events.length ? ', יש לו"ז' : '') + (d >= S.today && lacks(day) ? ', חסרה שאלה יומית' : '')); if (d === sel) b.setAttribute('aria-current', 'date'); b.dataset.k = 'day' + i; w.appendChild(b);
     })(shift(start, i), i);
     var next = btn('›', function () { go(shift(sel, 7)); }, 'nav'); next.setAttribute('aria-label', 'שבוע הבא'); w.appendChild(next);
   }
@@ -162,6 +168,9 @@
     if (k) { var same = Array.prototype.filter.call(document.querySelectorAll('[data-k]'), function (n) { return n.dataset.k === k; })[0]; if (same) same.focus({ preventScroll: true }); }
   }
 
+  /** יש לו"ז, אבל אין שאלה יומית ולא נבחר במפורש יום בלי שאלה. */
+  function lacks(day) { return !!day && day.events.length > 0 && !day.question && !day.noQuestion; }
+  function askMissing() { return values().length > 0 && !el('question').value.trim() && !el('noQuestion').checked; }
   function isLive() { return !!S.current && S.current.date === sel; }
   function saved() { return S.schedule[sel] || { events: [], question: '', extras: [], published: '', mailed: '' }; }
   function loadDay() {
@@ -171,9 +180,9 @@
     el('planEdit').hidden = past; el('planBar').hidden = past; el('planRead').hidden = !past;
     el('events').textContent = '';
     (day.events.length ? day.events : ['']).forEach(function (e) { addRow(e); });
-    el('question').value = day.question; dayExtras = questions(el('dayExtras'), day.extras || [], { changed: touch });
-    var n = (day.question ? 1 : 0) + (day.extras || []).length;
-    el('dayQ').open = n > 0; el('dayQSum').textContent = 'שאלות ליום הזה ' + (n ? '(' + n + ')' : '(לא חובה)');
+    el('question').value = day.question; el('noQuestion').checked = !!day.noQuestion; dayExtras = questions(el('dayExtras'), day.extras || [], { changed: touch });
+    var n = (day.extras || []).length;
+    el('dayQ').open = n > 0; el('dayQSum').textContent = 'שאלות נוספות ליום הזה ' + (n ? '(' + n + ')' : '(לא חובה)');
     if (past) {
       var box = el('planRead'); box.textContent = '';
       if (day.events.length) { var ul = node('ul'); day.events.forEach(function (e) { ul.appendChild(node('li', e)); }); box.appendChild(ul); }
@@ -191,18 +200,20 @@
   function save(button, publish) {
     var list = values(), problem = dayExtras.check();
     if (!list.length && (isLive() || publish)) problem = 'צריך להוסיף לפחות מופע אחד.';
+    if (!problem && askMissing()) { say('חסרה שאלה יומית. אפשר לכתוב אחת, או לסמן "בלי שאלה יומית ביום הזה"', true); el('askBox').scrollIntoView({ block: 'center' }); el('question').focus({ preventScroll: true }); return; }
     if (problem) { if (dayExtras.check()) el('dayQ').open = true; say(problem, true); return; }
-    run(button, 'saveDay', sel, list, el('question').value, publish, dayExtras());
+    run(button, 'saveDay', sel, list, el('noQuestion').checked ? '' : el('question').value, publish, dayExtras(), el('noQuestion').checked);
   }
 
   /** שורת המצב, כפתורי השמירה וההצעות, לפי מה שכתוב עכשיו בדף. */
   function status() {
     if (busy) return;
     var day = saved(), today = sel === S.today, auto = S.autoPublish, at = ' בסביבות ' + S.publishHour + ':00.', early = today && !isLive() && auto && S.hour < S.publishHour, acts = el('acts'), have = values();
-    var text = dirty ? 'יש שינויים שלא נשמרו' : isLive() ? 'הטופס מעודכן. תשובות שכבר נשלחו נשמרות.' : !day.events.length ? 'עוד לא הוזן לו"ז ליום הזה.' :
+    var miss = askMissing(); el('askBox').className = miss ? 'miss' : ''; el('askHint').hidden = !miss; el('question').disabled = el('noQuestion').checked;
+    var text = dirty ? 'יש שינויים שלא נשמרו' + (miss ? ', וחסרה שאלה יומית' : '') : miss ? (isLive() ? 'הטופס פתוח, אבל חסרה בו שאלה יומית.' : 'נשמר, אבל חסרה שאלה יומית.') : isLive() ? 'הטופס מעודכן. תשובות שכבר נשלחו נשמרות.' : !day.events.length ? 'עוד לא הוזן לו"ז ליום הזה.' :
       today ? (early ? 'נשמר. הטופס יתעדכן לבד היום' + at : 'נשמר, אבל עוד לא בטופס.') : auto ? 'נשמר. הטופס יתעדכן לבד ב' + label(sel) + at : 'נשמר. ביום עצמו צריך ללחוץ על עדכון הטופס.';
-    el('planStatus').textContent = text; el('planStatus').className = dirty ? 'warn' : '';
-    el('planBar').classList.toggle('idle', isLive() && !dirty);
+    el('planStatus').textContent = text; el('planStatus').className = dirty || miss ? 'warn' : '';
+    el('planBar').classList.toggle('idle', isLive() && !dirty && !miss);
     acts.textContent = '';
     if (isLive() || today) acts.appendChild(btn(early ? 'שמירה ועדכון הטופס עכשיו' : 'שמירה ועדכון הטופס', function () { save(this, true); }, 'main'));
     if (early || !(isLive() || today)) { var only = btn(early ? 'שמירה בלבד' : 'שמירה', function () { save(this, false); }, early ? '' : 'main'); only.disabled = !dirty; acts.appendChild(only); }
@@ -343,7 +354,7 @@
   });
   function view(name) {
     VIEWS.forEach(function (v) { el('view' + v).hidden = v !== name; el('tab' + v).setAttribute('aria-selected', String(v === name)); el('tab' + v).tabIndex = v === name ? 0 : -1; });
-    el('msg').style.bottom = name === 'Plan' || name === 'Form' ? '130px' : '';
+    el('msg').style.bottom = name === 'Plan' || name === 'Form' ? '' : '18px';
     if (name === 'Form') Array.prototype.forEach.call(document.querySelectorAll('#viewForm textarea:not(.opts)'), grow);
     reports.show();
   }
@@ -357,7 +368,7 @@
   }
   var reports = Reports({ el: el, node: node, btn: btn, label: label, shift: shift, parse: parse, call: call, fail: fail, say: say, rate: rate, go: go2, keepFocus: keepFocus, refresh: function () { refresh(true); }, names: NAMES, state: function () { return S; } });
 
-  el('question').oninput = touch;
+  el('question').oninput = touch; el('noQuestion').onchange = touch;
   ['roster', 'cohort'].forEach(function (id) { el(id).oninput = function () { settingsDirty = true; }; });
   el('dayReport').onclick = function () { reports.open(sel, sel, []); };
   el('doInstall').onclick = function () { run(this, 'setup'); };
