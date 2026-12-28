@@ -15,17 +15,25 @@
   function say(text, bad) { var m = el('msg'); m.textContent = text; m.className = bad ? 'bad' : ''; m.style.display = 'block'; clearTimeout(msgTimer); msgTimer = setTimeout(function () { m.style.display = 'none'; }, bad ? 9000 : 3500); }
   function fail(e) { el('loading').hidden = true; say(e.message || String(e), true); }
 
-  // אישור הזהות מ-Google נשמר רק בזיכרון של הדף, ותקף לכשעה
+  // אחרי הכניסה עם Google השרת נותן למכשיר מפתח, וזה הדבר היחיד שנשמר בדפדפן. שמות ומשובים לא נשמרים
+  var KEEP = 'daily-feedback-session', session = '';
+  try { session = localStorage.getItem(KEEP) || ''; } catch (e) {}
+  function keep(id) { session = id; try { if (id) localStorage.setItem(KEEP, id); else localStorage.removeItem(KEEP); } catch (e) {} }
+  function send(body) { return fetch(SETTINGS.API_URL, { method: 'POST', body: JSON.stringify(body), credentials: 'omit' }); }
+
   var token = '', email = '', retry = null, buttonReady = false;
 
   function call(fn, args, ok, bad) {
     bad = bad || fail;
-    if (!token) { showLogin(function () { call(fn, args, ok, bad); }); return; }
+    if (!token && !session) { showLogin(function () { call(fn, args, ok, bad); }); return; }
     // טקסט רגיל, כדי שהדפדפן לא ישלח בקשה מקדימה ש-Apps Script לא יודע לענות עליה
-    fetch(SETTINGS.API_URL, { method: 'POST', body: JSON.stringify({ token: token, fn: fn, args: args }), credentials: 'omit' })
+    var used = session;
+    send(used ? { session: used, fn: fn, args: args } : { token: token, keep: true, fn: fn, args: args })
       .then(function (r) { if (!r.ok) throw new Error('השרת לא זמין כרגע (' + r.status + ')'); return r.json(); })
       .then(function (r) {
-        if (r.login) { var who = email; token = ''; showLogin(function () { call(fn, args, ok, bad); }, who); }
+        if (r.session) { keep(r.session); token = ''; }
+        if (r.login && used) { if (session === used) keep(''); call(fn, args, ok, bad); } // המפתח פג או בוטל: כניסה מחדש, והפעולה ממשיכה
+        else if (r.login) { var who = email; token = ''; showLogin(function () { call(fn, args, ok, bad); }, who); }
         else if (r.error) bad(new Error(r.error));
         else ok(r.data);
       })
@@ -63,7 +71,8 @@
 
   function signOut() {
     if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
-    location.reload();
+    var old = session, done = function () { location.reload(); }; keep('');
+    if (old) send({ session: old, fn: 'logout' }).then(done, done); else done();
   }
 
   /** פעולה שמשנה משהו בשרת. העריכה ננעלת עד לתשובה, כדי שלא יאבד מה שמקלידים בינתיים. */
@@ -376,10 +385,11 @@
   el('addEvent').onclick = function () { addRow('', true); };
   el('copy').onclick = copyLast;
   el('doSettings').onclick = function () { run(this, 'saveSettings', lines('roster'), el('cohort').value); };
+  el('doOut').onclick = function () { if (confirm('לנתק את כל המכשירים, שלך ושל הצוות? כולם יצטרכו להיכנס שוב עם Google.')) run(this, 'disconnectAll'); };
   el('doApply').onclick = function () { run(this, 'setup'); };
   window.addEventListener('beforeunload', function (e) { if (dirty || formDirty || settingsDirty) e.preventDefault(); });
   document.addEventListener('visibilitychange', function () { // חזרה לדף אחרי זמן מה: המצב מתעדכן בשקט, בלי לגעת במה שלא נשמר
-    if (document.visibilityState === 'visible' && S && S.ready && token && !busy && !el('app').hidden && !el('viewPlan').hidden && Date.now() - loadedAt > 5 * 60000) refresh(true);
+    if (document.visibilityState === 'visible' && S && S.ready && (token || session) && !busy && !el('app').hidden && !el('viewPlan').hidden && Date.now() - loadedAt > 5 * 60000) refresh(true);
   });
   function start() { el('loading').hidden = false; call('getState', [], apply); }
   start();
