@@ -28,7 +28,7 @@
     if (!token && !session) { showLogin(function () { call(fn, args, ok, bad); }); return; }
     // טקסט רגיל, כדי שהדפדפן לא ישלח בקשה מקדימה ש-Apps Script לא יודע לענות עליה
     var used = session;
-    send(used ? { session: used, fn: fn, args: args } : { token: token, keep: true, fn: fn, args: args })
+    send(used ? { session: used, fn: fn, args: args } : { token: token, keep: true, device: navigator.userAgent, fn: fn, args: args })
       .then(function (r) { if (!r.ok) throw new Error('השרת לא זמין כרגע (' + r.status + ')'); return r.json(); })
       .then(function (r) {
         if (r.session) { keep(r.session); token = ''; }
@@ -101,7 +101,7 @@
   function render(keepEditor) {
     el('loading').hidden = true; el('install').hidden = S.ready; el('app').hidden = !S.ready; el('links').hidden = !S.ready; el('update').hidden = !S.ready || !S.needsUpdate;
     if (!S.ready) return;
-    el('settings').hidden = !S.owner;
+    el('settings').hidden = !S.owner; el('security').hidden = !S.owner;
     if (!sel) sel = S.today;
     var L = el('links'); L.textContent = '';
     [['פתיחת הטופס', S.links.form], ['גיליון הנתונים', S.links.sheet]].forEach(function (x) { if (!x[1]) return; var a = node('a', x[0]); a.href = x[1]; a.target = '_blank'; a.rel = 'noopener'; L.appendChild(a); });
@@ -385,12 +385,51 @@
   el('addEvent').onclick = function () { addRow('', true); };
   el('copy').onclick = copyLast;
   el('doSettings').onclick = function () { run(this, 'saveSettings', lines('roster'), el('cohort').value); };
-  el('doOut').onclick = function () { if (confirm('לנתק את כל המכשירים, שלך ושל הצוות? כולם יצטרכו להיכנס שוב עם Google.')) run(this, 'disconnectAll'); };
+  el('doOut').onclick = function () { if (confirm('לנתק את כל המכשירים, שלך ושל הצוות? כולם יצטרכו להיכנס שוב עם Google.')) { el('security').open = false; run(this, 'disconnectAll'); } };
+  el('security').addEventListener('toggle', function () { if (this.open) loadSecurity(); });
   el('doApply').onclick = function () { run(this, 'setup'); };
   window.addEventListener('beforeunload', function (e) { if (dirty || formDirty || settingsDirty) e.preventDefault(); });
   document.addEventListener('visibilitychange', function () { // חזרה לדף אחרי זמן מה: המצב מתעדכן בשקט, בלי לגעת במה שלא נשמר
     if (document.visibilityState === 'visible' && S && S.ready && (token || session) && !busy && !el('app').hidden && !el('viewPlan').hidden && Date.now() - loadedAt > 5 * 60000) refresh(true);
   });
+  // ---------- אבטחה, לבעל המערכת בלבד ----------
+  function when(t) { return t ? parse(t.slice(0, 10)).getUTCDate() + '/' + (parse(t.slice(0, 10)).getUTCMonth() + 1) + (t.length > 10 ? ' בשעה ' + t.slice(11, 16) : '') : ''; }
+  function item(title, parts, button) { // bdi: כתובות באנגלית לא מערבבות את סדר השורה
+    var d = node('div', null, 'item'), t = node('div'), s = node('small'); t.appendChild(node('bdi', title));
+    parts.filter(String).forEach(function (p, i) { if (i) s.appendChild(document.createTextNode(' · ')); s.appendChild(node('bdi', p)); });
+    t.appendChild(s); d.appendChild(t); if (button) d.appendChild(button); return d;
+  }
+  function loadSecurity() {
+    el('secSum').textContent = 'טוען...'; el('secBody').hidden = true;
+    call('getSecurity', [], showSecurity, function (e) { el('secSum').textContent = 'הטעינה נכשלה. אפשר לסגור ולפתוח שוב.'; fail(e); });
+  }
+  function showSecurity(x) {
+    var KINDS = [['session', 'חיבור שפג או לא מוכר'], ['token', 'אישור Google לא תקף'], ['account', 'חשבון שלא ברשימה'], ['bad', 'בקשה לא תקינה']];
+    var total = function (d) { return KINDS.reduce(function (n, k) { return n + (d[k[0]] || 0); }, 0); }, n = total(x.rejects[x.today] || {});
+    el('secBody').hidden = false;
+    el('secSum').textContent = (x.devices.length === 1 ? 'מכשיר אחד מחובר' : x.devices.length + ' מכשירים מחוברים') + '. היום ' + (n === 0 ? 'לא נדחו ניסיונות כניסה.' : n === 1 ? 'נדחה ניסיון כניסה אחד.' : 'נדחו ' + n + ' ניסיונות כניסה.');
+    var D = el('secDevices'); D.textContent = '';
+    x.devices.forEach(function (d) {
+      var name = d.device || 'מכשיר שנכנס לפני הפעלת הניטור', b = d.here ? null : btn('ניתוק', function () {
+        if (!confirm('לנתק את המכשיר של ' + d.email + '?')) return;
+        b.disabled = true; call('disconnectDevice', [d.id], function (r) { showSecurity(r); say('המכשיר נותק'); }, function (e) { b.disabled = false; fail(e); });
+      });
+      if (b) b.setAttribute('aria-label', 'ניתוק ' + d.email + ', ' + name);
+      D.appendChild(item(d.email, [name, d.here ? 'המכשיר הזה' : '', d.since ? 'נכנס ב-' + when(d.since) : '', 'פעיל לאחרונה ' + (d.last === x.today ? 'היום' : 'ב-' + when(d.last))], b));
+    });
+    var E = el('secEvents'), draw = function (all) {
+      E.textContent = '';
+      x.events.slice(0, all ? 100 : 10).forEach(function (r) { E.appendChild(item(r[2], [when(r[0]), r[1], r[3]])); });
+      if (!x.events.length) E.appendChild(node('p', 'עוד לא נרשם כלום.', 'hint'));
+      if (!all && x.events.length > 10) E.appendChild(btn('הצגת עוד', function () { draw(true); }, 'link'));
+    };
+    draw(false);
+    var R = el('secRejects'), days = Object.keys(x.rejects).sort().reverse(); R.textContent = '';
+    days.forEach(function (d) { R.appendChild(item((total(x.rejects[d]) === 1 ? 'דחייה אחת' : total(x.rejects[d]) + ' דחיות') + ' ב-' + when(d), KINDS.filter(function (k) { return x.rejects[d][k[0]]; }).map(function (k) { return k[1] + ': ' + x.rejects[d][k[0]]; }))); });
+    if (!days.length) R.appendChild(node('p', 'לא נדחו ניסיונות.', 'hint'));
+    el('secNote').textContent = 'הניטור פועל מאז ' + when(x.since) + ', והדחיות נשמרות 30 יום. דחיות בודדות הן בדרך כלל חיבור שפג.' + (x.alertAt ? ' מ-' + x.alertAt + ' דחיות בשעה נשלחת אליך התראה.' : '');
+  }
+
   function start() { el('loading').hidden = false; call('getState', [], apply); }
   start();
 })();
