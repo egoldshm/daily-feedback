@@ -60,6 +60,7 @@
   .rate { display:inline-block; min-width:26px; text-align:center; border-radius:5px; padding:0 7px; margin-left:6px; font-weight:600; background:#d3ead9; }
   .rate.mid { background:#fcecc4; } .rate.low { background:#f8d3ca; } .rate.none { background:var(--bg); font-weight:400; }
   @media (max-width:480px) { .pick { grid-template-columns:1fr; } }
+  #dataBar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px; color:var(--soft); font-size:15px; } #dataBar button { min-height:36px; padding:4px 14px; color:var(--ink); }
   .chips.tight { margin:0 0 14px; } .chips button[aria-pressed=true] { background:var(--main); border-color:var(--main); color:#fff; }
   .lab { font-weight:600; margin:16px 0 6px; } .pick label { margin:0; } .hint.first { margin:0 0 12px; } h2.gap { margin-top:28px; } .gap2 { margin-top:12px; }
   label > input[type=text] { font-weight:400; margin-top:4px; }
@@ -123,7 +124,7 @@
       <button role="tab" id="tabEvents" aria-selected="false">מופעים</button>
       <button role="tab" id="tabTrends" aria-selected="false">מגמות</button>
     </div>
-    <p id="dataWait" class="hint" hidden>טוען את התשובות...</p>
+    <div id="dataBar" class="noprint" hidden><span id="dataTime" role="status"></span><button id="dataRefresh">רענון</button></div>
     <div id="viewReports" hidden>
       <h2 id="rTitle"></h2>
       <div class="card noprint">
@@ -207,9 +208,9 @@
   </div>
 </div>
 <div id="msg" role="status"></div>
-<script src="config.js?v=4"></script>
-<script src="reports.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="reports.js?v=5"></script>
+<script src="app.js?v=5"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 </body>
 </html>

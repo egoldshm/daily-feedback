@@ -2,16 +2,36 @@
 function Reports(H) {
   'use strict';
   var el = H.el, node = H.node, btn = H.btn, label = H.label, shift = H.shift, parse = H.parse;
-  var D = null, loadedAt = 0, PAGE = 30, SLOTS = ['#257de0', '#f47230', '#00b894'], GROUP = '#56675d';
+  var D = null, loadedAt = 0, loading = false, PAGE = 30, SLOTS = ['#257de0', '#f47230', '#00b894'], GROUP = '#56675d';
   var R = { from: '', to: '', names: [], shown: PAGE }, T = { from: '', to: '', picks: {} };
 
   // ---------- נתונים ----------
-  function load(then) {
-    if (D && Date.now() - loadedAt < 60000) { then(); return; }
-    el('dataWait').hidden = !!D;
+  // הנתונים נטענים פעם אחת ונשארים בזיכרון של הדף בלבד, עד לחיצה על רענון או עד 9:00 בבוקר
+  function current() { return ['Reports', 'Events', 'Trends'].filter(function (v) { return !el('view' + v).hidden; })[0]; }
+  function stale() {
+    var hour = H.state().morningHour, nine = new Date(); nine.setHours(hour == null ? 9 : hour, 0, 0, 0);
+    return !D || (loadedAt < nine.getTime() && Date.now() >= nine.getTime());
+  }
+  function load(force) {
+    if (!force && !stale()) { draw(); return; }
+    if (loading) return;
+    loading = true; bar();
     H.call('getData', [], function (x) {
-      el('dataWait').hidden = true; D = index(x); loadedAt = Date.now(); then();
-    }, function (e) { el('dataWait').hidden = true; H.fail(e); });
+      loading = false; D = index(x); loadedAt = Date.now(); bar(); draw();
+      if (force) H.refresh(); // גם שורת "ענו X מתוך Y"
+    }, function (e) { loading = false; bar(); if (D) draw(); H.fail(e); });
+  }
+  function bar() {
+    var t = new Date(loadedAt), two = function (n) { return (n < 10 ? '0' : '') + n; }, b = el('dataRefresh');
+    el('dataBar').hidden = !current();
+    el('dataTime').textContent = !D ? 'טוען את התשובות...' : 'התשובות נכונות ל-' + two(t.getHours()) + ':' + two(t.getMinutes()) + (t.toDateString() === new Date().toDateString() ? '' : ', ' + t.getDate() + '/' + (t.getMonth() + 1));
+    b.disabled = loading; b.textContent = loading ? 'רגע...' : 'רענון';
+  }
+  function draw() {
+    var name = current(); if (!name) return;
+    if (name === 'Reports') { drawReportFilters(); drawReport(); }
+    if (name === 'Events') drawEventNames();
+    if (name === 'Trends') { drawTrendFilters(); drawTrends(); }
   }
 
   /** כל תשובה הופכת לשורה אחת: יום, חניך, כותרת, דירוג, טקסט. כך כל סינון עובד אותו דבר על הכול. */
@@ -375,6 +395,9 @@ function Reports(H) {
     var ex = extraRows(items); if (ex.length) section(box, 'שאלות נוספות').appendChild(table(['שאלה', 'תוצאה', 'תשובות'], ex));
   }
 
+  el('dataRefresh').onclick = function () { load(true); };
+  var tick = function () { if (D && document.visibilityState === 'visible' && !el('app').hidden && current() && stale()) load(false); };
+  setInterval(tick, 60000); document.addEventListener('visibilitychange', tick);
   el('rFind').oninput = function () { R.shown = PAGE; drawReport(); };
   el('rLow').onchange = function () { R.shown = PAGE; drawReport(); };
   el('rBy').onchange = function () { R.shown = PAGE; drawReport(); };
@@ -385,13 +408,6 @@ function Reports(H) {
 
   return {
     open: open,
-    show: function (name) {
-      load(function () {
-        if (el('view' + name).hidden) return; // בינתיים עברו ללשונית אחרת
-        if (name === 'Reports') { drawReportFilters(); drawReport(); }
-        if (name === 'Events') drawEventNames();
-        if (name === 'Trends') { drawTrendFilters(); drawTrends(); }
-      });
-    },
+    show: function () { bar(); if (current()) load(false); },
   };
 }

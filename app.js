@@ -230,13 +230,13 @@
   var VIEWS = ['Plan', 'Form', 'Reports', 'Events', 'Trends'];
   function view(name) {
     VIEWS.forEach(function (v) { el('view' + v).hidden = v !== name; el('tab' + v).setAttribute('aria-selected', String(v === name)); });
-    if (name !== 'Plan' && name !== 'Form') reports.show(name);
+    reports.show();
   }
   function rate(value) {
     var n = Number(value);
     return node('span', value || '-', 'rate' + (n > 0 ? (n <= S.lowRating ? ' low' : n < S.maxRating - 1 ? ' mid' : '') : ' none'));
   }
-  var reports = Reports({ el: el, node: node, btn: btn, label: label, shift: shift, parse: parse, call: call, fail: fail, say: say, rate: rate, view: view, names: NAMES, state: function () { return S; } });
+  var reports = Reports({ el: el, node: node, btn: btn, label: label, shift: shift, parse: parse, call: call, fail: fail, say: say, rate: rate, view: view, refresh: function () { call('getState', [], function (s) { S = s; render(dirty); }); }, names: NAMES, state: function () { return S; } });
 
   el('question').oninput = function () { dirty = true; };
   function start() { el('loading').hidden = false; call('getState', [], function (s) { S = s; render(); }); }
