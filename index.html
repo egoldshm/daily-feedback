@@ -102,11 +102,20 @@
     .wide { display:none; } .savebar .acts { flex-wrap:nowrap; } .savebar button.main { flex:1; } .tiles { grid-template-columns:repeat(3,1fr); gap:6px; } .tile { padding:8px 10px; } .tile b { font-size:22px; } .tile span, .tile small { font-size:13px; }
     h1 { font-size:20px; } .links { gap:14px; font-size:14px; } .top { gap:0 12px; margin-bottom:8px; } #viewPlan .live { margin-bottom:14px; }
   }
+  .band { position:sticky; top:0; z-index:2; display:flex; justify-content:space-between; align-items:baseline; gap:12px; background:var(--main); color:#fff; font-weight:600; line-height:1.35; overflow-wrap:anywhere; }
+  .band span { min-width:0; } .band small { flex:none; font-size:14px; font-weight:400; color:#dcebe3; }
+  .dcard .band { font-size:17px; margin:0 -16px 12px; padding:9px 16px; } .dcard .band span { font-size:inherit; font-weight:600; color:inherit; }
+  .dcard h3.band { margin-top:-14px; border-radius:10px 10px 0 0; }
+  .dcard .band.other { background:#dfe9e2; color:var(--ink); } .band.other small { color:var(--soft); }
+  .group { padding-bottom:12px; } .group + .group { margin-top:8px; } .group:last-child { padding-bottom:0; }
+  .ans { display:flex; align-items:flex-start; gap:10px; padding:0 0 8px; margin-bottom:8px; border-bottom:1px solid #e4ebe6; } .ans.flat { border:0; padding:0; } .ans.flat > div { white-space:pre-wrap; overflow-wrap:anywhere; } .dcard .ask { font-weight:600; margin-bottom:10px; } .ans > div { flex:1; min-width:0; } .ans .rate { flex:none; margin:0; }
+  .dcard .ans p { margin:0; } .lbl { color:var(--main); font-weight:600; }
+  .group > :last-child, .dcard > .ans:last-child { border-bottom:0; margin-bottom:0; padding-bottom:0; }
   @page { margin:14mm; }
   @media print {
     * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     body { background:#fff; font-size:13px; } .wrap { max-width:none; padding:0; } .top, .live, .tabs, .noprint, .arrow, #update, #msg, details.data summary { display:none !important; }
-    .dcard { padding:8px 0; border-top:1px solid var(--line); border-radius:0; } .dcard p, tr { break-inside:avoid; } h3, h4 { break-after:avoid; } button.link { color:inherit; text-decoration:none; }
+    .dcard { padding:8px 0; border-top:1px solid var(--line); border-radius:0; } .dcard p, .ans, tr { break-inside:avoid; } .dcard .band { position:static; border-radius:0; margin:0 0 6px; padding:4px 8px; } h3, h4 { break-after:avoid; } button.link { color:inherit; text-decoration:none; }
   }
   [hidden] { display:none !important; }
   @media (max-width:480px) { .week { grid-template-columns:repeat(7,1fr); } .week .nav { grid-row:2; grid-column:span 3; } .week .nav:last-child { grid-column:5 / span 3; } }
@@ -240,9 +249,9 @@
   </div>
 </div>
 <div id="msg" role="status"></div>
-<script src="config.js?v=7"></script>
-<script src="reports.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="config.js?v=8"></script>
+<script src="reports.js?v=8"></script>
+<script src="app.js?v=8"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 </body>
 </html>

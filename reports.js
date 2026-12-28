@@ -271,9 +271,23 @@ function Reports(H) {
     while (k && (i = low.indexOf(k, at)) >= 0) { p.appendChild(document.createTextNode(text.slice(at, i))); p.appendChild(node('mark', text.slice(i, i + k.length))); at = i + k.length; }
     p.appendChild(document.createTextNode(text.slice(at)));
   }
+  /** הכותרת של מה שמדברים עליו עכשיו. נשארת למעלה כל עוד גוללים בתוך התשובות שלו. */
+  function band(tag, title, note, other) {
+    var h = node(tag, null, 'band' + (other ? ' other' : ''));
+    h.appendChild(node('span', title)); if (note) h.appendChild(node('small', note)); return h;
+  }
+  function labels() { var F = H.state().form; return uniq(F.events.concat(F.original).map(function (x) { return x.short; }).filter(Boolean)); }
   function line(head, i, q) {
-    var p = node('p'); if (i.r || i.ev) p.appendChild(H.rate(i.raw)); p.appendChild(node('b', head));
-    if (i.x) { p.appendChild(document.createTextNode(/[?:]$/.test(head) ? ' ' : ': ')); marked(p, i.x, q); } return p;
+    var w = node('div', null, 'ans' + (i.r || i.ev ? '' : ' flat')), b = node('div'); if (i.r || i.ev) w.appendChild(H.rate(i.raw));
+    b.appendChild(node('b', head)); w.appendChild(b); if (!i.x) return w;
+    if (!i.ev) { var t = b.appendChild(node('span', /[?:]$/.test(head) ? ' ' : ': ')); marked(t, i.x, q); return w; }
+    var known = labels(), part = null; // כל שורה שמתחילה בכותרת קצרה, כמו "אהבתי", מקבלת שורה משלה
+    i.x.split('\n').forEach(function (row) {
+      var l = known.filter(function (k) { return row.indexOf(k + ': ') === 0; })[0];
+      if (l || !part) { part = b.appendChild(node('p')); if (l) { part.appendChild(node('span', l + ': ', 'lbl')); row = row.slice(l.length + 2); } } else row = '\n' + row;
+      marked(part, row, q);
+    });
+    return w;
   }
   function byDay(items, q, low) {
     var m = by(items, 'd'), filtered = q || low;
@@ -283,13 +297,17 @@ function Reports(H) {
         if (!filtered) h.appendChild(node('span', 'ממוצע ' + f1(mean(all)) + ', ענו ' + uniq(all.map(function (i) { return i.n; })).length)); c.appendChild(h);
         if (!filtered && !R.names.length) { var miss = H.state().roster.filter(function (n) { return D.first[n] && D.first[n] <= d && !has(d, n); }); if (miss.length) c.appendChild(node('p', (d === H.state().today ? 'עוד לא ענו: ' : 'לא ענו: ') + miss.join(', '), 'hint first')); }
         uniq(all.map(function (i) { return i.t; })).forEach(function (title) {
-          var g = t[title].slice().sort(function (x, y) { return (x.r || 99) - (y.r || 99); }), a = mean(g); c.appendChild(node('h4', title + (a == null || filtered ? '' : ' - ממוצע ' + f1(a))));
+          var g = t[title].slice().sort(function (x, y) { return (x.r || 99) - (y.r || 99); }), a = mean(g), s = c.appendChild(node('section', null, 'group'));
+          // שאלה ארוכה לא נכנסת לפס שנשאר למעלה, אלא מופיעה במלואה מתחתיו
+          var ask = g[0].ev ? '' : title.indexOf('שאלה יומית: ') === 0 ? 'שאלה יומית' : title.length > 60 ? 'שאלה נוספת' : '';
+          var note = [a == null || filtered ? '' : 'ממוצע ' + f1(a), R.from === R.to ? '' : short(d)].filter(Boolean).join(', ');
+          s.appendChild(band('h4', ask || title, note, !g[0].ev)); if (ask) s.appendChild(node('p', title.replace('שאלה יומית: ', ''), 'ask'));
           // מי שלא כתב כלום מרוכז בשורה אחת. דירוג נמוך תמיד מקבל שורה משלו
           var own = g.filter(function (i) { return filtered || i.x || isLow(i); }), rest = g.filter(function (i) { return own.indexOf(i) < 0; });
-          own.forEach(function (i) { c.appendChild(line(i.n, i, q)); });
+          own.forEach(function (i) { s.appendChild(line(i.n, i, q)); });
           var gave = rest.filter(function (i) { return i.r; }), not = rest.filter(function (i) { return !i.r; });
-          if (gave.length) c.appendChild(node('p', 'בלי הערה: ' + gave.map(function (i) { return i.n + ' ' + i.r; }).join(', '), 'quiet'));
-          if (not.length) c.appendChild(node('p', 'לא היו או לא דירגו: ' + not.map(function (i) { return i.n; }).join(', '), 'quiet'));
+          if (gave.length) s.appendChild(node('p', 'בלי הערה: ' + gave.map(function (i) { return i.n + ' ' + i.r; }).join(', '), 'quiet'));
+          if (not.length) s.appendChild(node('p', 'לא היו או לא דירגו: ' + not.map(function (i) { return i.n; }).join(', '), 'quiet'));
         });
         return c;
       };
@@ -301,8 +319,8 @@ function Reports(H) {
       var m = by(items.filter(function (i) { return i.n === n; }), 'd');
       Object.keys(m).sort().reverse().forEach(function (d) {
         out.push(function () {
-          var c = node('div', null, 'dcard'), h = node('h3', (R.names.length === 1 ? '' : n + ', ') + label(d) + '/' + d.slice(0, 4) + ' '), whole = D.items.filter(function (i) { return i.d === d; });
-          h.appendChild(node('span', 'ממוצע ' + f1(mean(whole.filter(function (i) { return i.n === n; }))) + ', הקבוצה ' + f1(mean(whole)))); c.appendChild(h);
+          var c = node('div', null, 'dcard'), whole = D.items.filter(function (i) { return i.d === d; });
+          c.appendChild(band('h3', (R.names.length === 1 ? '' : n + ', ') + label(d), 'ממוצע ' + f1(mean(whole.filter(function (i) { return i.n === n; }))) + ', הקבוצה ' + f1(mean(whole))));
           m[d].forEach(function (i) { c.appendChild(line(i.t, i, q)); }); return c;
         });
       });
@@ -339,8 +357,9 @@ function Reports(H) {
     var keys = Object.keys(g).sort().reverse(), days = uniq(rows.map(function (i) { return i.d; })).sort(), m = by(rows, 'd');
     sum.textContent = (keys.length === 1 ? 'פעם אחת' : keys.length + ' פעמים') + ', ממוצע ' + f1(mean(rows)) + '.';
     if (days.length > 2) lineChart(section(box, 'הממוצע לאורך זמן'), days, [{ name: el('evq').value.trim(), color: SLOTS[0], values: days.map(function (d) { return mean(m[d]); }) }]);
+    var many = uniq(rows.map(function (i) { return i.t; })).length > 1;
     keys.forEach(function (k) {
-      var x = g[k], n = rated(x).length, c = node('div', null, 'dcard'), h = node('h3', label(x[0].d) + ' - ' + x[0].t + ' '); h.appendChild(node('span', n ? 'ממוצע ' + f1(mean(x)) + ', דירגו ' + n : 'בלי דירוג')); c.appendChild(h);
+      var x = g[k], n = rated(x).length, c = node('div', null, 'dcard'), h = band('h3', label(x[0].d) + (many ? ', ' + x[0].t : ''), n ? 'ממוצע ' + f1(mean(x)) + ', דירגו ' + n : 'בלי דירוג'); c.appendChild(h);
       x.sort(function (a, b) { return (a.r || 99) - (b.r || 99); }).forEach(function (i) { c.appendChild(line(i.n, i)); }); box.appendChild(c);
     });
   }
