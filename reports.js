@@ -274,7 +274,7 @@ function Reports(H) {
   /** הכותרת של מה שמדברים עליו עכשיו. נשארת למעלה כל עוד גוללים בתוך התשובות שלו. */
   function band(tag, title, note, other) {
     var h = node(tag, null, 'band' + (other ? ' other' : ''));
-    h.appendChild(node('span', title)); if (note) h.appendChild(node('small', note)); return h;
+    h.appendChild(node('span', title)); var s = node('small'); [].concat(note || []).forEach(function (t) { s.appendChild(node('em', t)); }); if (s.firstChild) h.appendChild(s); return h;
   }
   function labels() { var F = H.state().form; return uniq(F.events.concat(F.original).map(function (x) { return x.short; }).filter(Boolean)); }
   function line(head, i, q) {
@@ -300,7 +300,7 @@ function Reports(H) {
           var g = t[title].slice().sort(function (x, y) { return (x.r || 99) - (y.r || 99); }), a = mean(g), s = c.appendChild(node('section', null, 'group'));
           // שאלה ארוכה לא נכנסת לפס שנשאר למעלה, אלא מופיעה במלואה מתחתיו
           var ask = g[0].ev ? '' : title.indexOf('שאלה יומית: ') === 0 ? 'שאלה יומית' : title.length > 60 ? 'שאלה נוספת' : '';
-          var note = [a == null || filtered ? '' : 'ממוצע ' + f1(a), R.from === R.to ? '' : short(d)].filter(Boolean).join(', ');
+          var note = [label(d)].concat(a == null || filtered ? [] : 'ממוצע ' + f1(a));
           s.appendChild(band('h4', ask || title, note, !g[0].ev)); if (ask) s.appendChild(node('p', title.replace('שאלה יומית: ', ''), 'ask'));
           // מי שלא כתב כלום מרוכז בשורה אחת. דירוג נמוך תמיד מקבל שורה משלו
           var own = g.filter(function (i) { return filtered || i.x || isLow(i); }), rest = g.filter(function (i) { return own.indexOf(i) < 0; });

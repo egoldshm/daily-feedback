@@ -100,10 +100,11 @@
   .heat button { min-height:36px; }
   @media (max-width:480px) {
     .wide { display:none; } .savebar .acts { flex-wrap:nowrap; } .savebar button.main { flex:1; } .tiles { grid-template-columns:repeat(3,1fr); gap:6px; } .tile { padding:8px 10px; } .tile b { font-size:22px; } .tile span, .tile small { font-size:13px; }
+    .group .band { align-items:center; padding-top:6px; padding-bottom:6px; } .group .band small { flex-direction:column; gap:0; font-size:13px; line-height:1.35; text-align:left; }
     h1 { font-size:20px; } .links { gap:14px; font-size:14px; } .top { gap:0 12px; margin-bottom:8px; } #viewPlan .live { margin-bottom:14px; }
   }
   .band { position:sticky; top:0; z-index:2; display:flex; justify-content:space-between; align-items:baseline; gap:12px; background:var(--main); color:#fff; font-weight:600; line-height:1.35; overflow-wrap:anywhere; }
-  .band span { min-width:0; } .band small { flex:none; font-size:14px; font-weight:400; color:#dcebe3; }
+  .band span { min-width:0; } .band small { flex:none; display:flex; gap:14px; font-size:14px; font-weight:400; color:#dcebe3; white-space:nowrap; } .band em { font-style:normal; }
   .dcard .band { font-size:17px; margin:0 -16px 12px; padding:9px 16px; } .dcard .band span { font-size:inherit; font-weight:600; color:inherit; }
   .dcard h3.band { margin-top:-14px; border-radius:10px 10px 0 0; }
   .dcard .band.other { background:#dfe9e2; color:var(--ink); } .band.other small { color:var(--soft); }
@@ -249,9 +250,9 @@
   </div>
 </div>
 <div id="msg" role="status"></div>
-<script src="config.js?v=8"></script>
-<script src="reports.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="reports.js?v=9"></script>
+<script src="app.js?v=9"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 </body>
 </html>
