@@ -67,6 +67,10 @@
   .pick input, .pick select { font-weight:400; margin-top:4px; }
   .ex { border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:10px; }
   .ex .row { display:flex; gap:8px; align-items:center; margin-top:8px; } .ex select { width:auto; flex:1; min-width:0; padding:9px 8px; } .ex .row button { width:42px; padding:0; flex:none; } .ex .check { margin:0; } .ex textarea { height:92px; margin-top:8px; }
+  #eventReset { margin-top:8px; }
+  .look { background:var(--bg); border-radius:8px; padding:10px 14px; margin-top:14px; font-size:15px; } .look ol { margin:4px 0 0; padding-inline-start:20px; } .look small { color:var(--soft); }
+  .ex input.short { width:150px; flex:none; }
+  @media (max-width:480px) { .ex .row { flex-wrap:wrap; } .ex input.short { width:100%; order:9; } }
   .fx { margin-bottom:14px; } .fx .check { margin-top:4px; }
   .dcard h4 { font-size:16px; margin:16px 0 6px; } .dcard ul { margin:0; padding-inline-start:20px; } .dcard li { margin-bottom:4px; }
   button.link { border:0; background:none; padding:4px 0; min-height:0; color:var(--main); text-decoration:underline; text-align:right; }
@@ -161,17 +165,17 @@
     </div>
     <div id="viewForm" hidden>
       <div class="card">
-        <h2>שאלות בכל יום</h2>
+        <h2>שאלות על כל מופע</h2>
+        <p class="hint first">נשאלות על כל מופע בלו"ז. במקום {מופע} נכנס שם המופע, ו"שם קצר" הוא הכותרת של התשובה בסיכומים. שאלת הדירוג הראשונה קובעת את הממוצעים, ויש בה גם "לא הייתי".</p>
+        <div id="eventBox"></div>
+        <button id="eventReset">חזרה לשאלות המקוריות</button>
+        <div class="look"><b>כך זה ייראה בטופס</b><ol id="eventLook"></ol></div>
+        <h2 class="gap">שאלות כלליות</h2>
+        <p class="hint first">כאן משנים ניסוח או מכבים. לשאלה בנושא אחר עדיף לכבות ולהוסיף שאלה חדשה למטה, כדי שהתשובות הישנות לא יתערבבו.</p>
+        <div id="fixedBox"></div>
+        <h2 class="gap">שאלות נוספות בכל יום</h2>
         <p class="hint first">מופיעות בטופס בכל יום, עד שמסירים אותן. שאלה ליום אחד מוסיפים בלשונית הלו"ז.</p>
         <div id="everyBox"></div>
-        <h2 class="gap">שאלות על כל מופע</h2>
-        <p class="hint first">במקום {מופע} נכנס שם המופע מהלו"ז.</p>
-        <label>שאלת הדירוג<input type="text" id="fRating" maxlength="300"></label>
-        <label class="gap2">שאלת ההערה<input type="text" id="fNote" maxlength="300"></label>
-        <label class="check"><input type="checkbox" id="fNoteOn"> לבקש הערה על כל מופע</label>
-        <h2 class="gap">שאלות כלליות</h2>
-        <p class="hint first">כאן משנים ניסוח או מכבים. לשאלה בנושא אחר עדיף לכבות ולהוסיף שאלה חדשה למעלה, כדי שהתשובות הישנות לא יתערבבו.</p>
-        <div id="fixedBox"></div>
         <div class="acts"><button class="main" id="doForm">שמירה ועדכון הטופס</button><button id="undoForm">ביטול השינויים</button></div>
         <p class="hint" id="formHint"></p>
       </div>
@@ -208,9 +212,9 @@
   </div>
 </div>
 <div id="msg" role="status"></div>
-<script src="config.js?v=5"></script>
-<script src="reports.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="reports.js?v=6"></script>
+<script src="app.js?v=6"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 </body>
 </html>

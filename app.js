@@ -188,9 +188,9 @@
 
   // ---------- שאלות נוספות ----------
   var KINDS = [['text', 'תשובה חופשית'], ['rating', 'דירוג בכוכבים'], ['choice', 'בחירה אחת'], ['multi', 'כמה בחירות']];
-  function extrasEditor(box, list, changed) {
+  function extrasEditor(box, list, changed, perEvent) {
     box.textContent = '';
-    var rows = node('div'), add = btn('+ שאלה', function () { row({ q: '', kind: 'text', options: [], required: false }).querySelector('input').focus(); changed(); });
+    var rows = node('div'), add = btn('+ שאלה', function () { var q = row({ q: perEvent ? 'ב"{מופע}": ' : '', kind: 'text', options: [], required: false }).querySelector('input'); q.focus(); q.setSelectionRange(0, 0); changed(); });
     function row(x) {
       var w = node('div', null, 'ex'), q = node('input'), k = node('select'), o = node('textarea'), line = node('div', null, 'row'), lab = node('label', null, 'check'), need = node('input');
       q.type = 'text'; q.maxLength = 300; q.value = x.q; q.placeholder = 'נוסח השאלה'; q.setAttribute('aria-label', 'נוסח השאלה');
@@ -199,9 +199,11 @@
       need.type = 'checkbox'; need.checked = x.required; lab.appendChild(need); lab.appendChild(document.createTextNode('חובה'));
       var up = btn('↑', function () { if (w.previousElementSibling) { rows.insertBefore(w, w.previousElementSibling); changed(); } }), del = btn('✕', function () { w.remove(); changed(); });
       up.setAttribute('aria-label', 'הזזה למעלה'); del.setAttribute('aria-label', 'הסרת השאלה');
-      [q, k, o, need].forEach(function (n) { n.addEventListener('input', changed); }); k.addEventListener('change', pick);
-      [k, lab, up, del].forEach(function (n) { line.appendChild(n); }); [q, line, o].forEach(function (n) { w.appendChild(n); });
-      w.read = function () { return { q: q.value.trim(), kind: k.value, options: o.hidden ? [] : o.value.split('\n').map(function (s) { return s.trim(); }).filter(String), required: need.checked }; };
+      var brief = node('input', null, 'short'); brief.type = 'text'; brief.maxLength = 30; brief.value = x.short || ''; brief.placeholder = 'שם קצר'; brief.setAttribute('aria-label', 'שם קצר בסיכומים'); brief.hidden = !perEvent || k.value !== 'text';
+      k.addEventListener('change', function () { brief.hidden = !perEvent || k.value !== 'text'; });
+      [q, k, o, need, brief].forEach(function (n) { n.addEventListener('input', changed); }); k.addEventListener('change', pick);
+      [k, brief, lab, up, del].forEach(function (n) { line.appendChild(n); }); [q, line, o].forEach(function (n) { w.appendChild(n); });
+      w.read = function () { return { q: q.value.trim(), kind: k.value, options: o.hidden ? [] : o.value.split('\n').map(function (s) { return s.trim(); }).filter(String), required: need.checked, id: x.id, short: brief.value.trim() }; };
       rows.appendChild(w); return w;
     }
     list.forEach(row); box.appendChild(rows); box.appendChild(add);
@@ -209,11 +211,12 @@
   }
 
   // ---------- לשונית הטופס ----------
-  var dayExtras = function () { return []; }, every = dayExtras, formDirty = false;
+  var dayExtras = function () { return []; }, every = dayExtras, perEvent = dayExtras, formDirty = false;
   function loadForm() {
     var F = S.form, box = el('fixedBox'); formDirty = false; var touch = function () { formDirty = true; };
     every = extrasEditor(el('everyBox'), F.extras, touch);
-    el('fRating').value = F.rating; el('fNote').value = F.note; el('fNoteOn').checked = F.noteOn; box.textContent = '';
+    var show = function (list) { perEvent = extrasEditor(el('eventBox'), list, function () { touch(); look(); }, true); look(); };
+    show(F.events); el('eventReset').onclick = function () { touch(); show(F.original); }; box.textContent = '';
     F.fixed.forEach(function (f) {
       var w = node('div', null, 'fx'), t = node('input'), l = node('label', null, 'check'), on = node('input'); t.type = 'text'; t.maxLength = 300; t.value = f.title; t.setAttribute('aria-label', 'ניסוח השאלה');
       on.type = 'checkbox'; on.checked = f.on; l.appendChild(on); l.appendChild(document.createTextNode('מופיעה בטופס')); w.appendChild(t); w.appendChild(l);
@@ -222,9 +225,16 @@
     el('formHint').textContent = S.current ? 'השינוי נכנס מיד לטופס הפתוח עכשיו, של ' + label(S.current.date) + '. מי שכבר ענה לא יתבקש למלא שוב.' : 'השינוי ייכנס בפרסום הבא של הטופס.';
   }
   function readForm() {
-    return { rating: el('fRating').value, note: el('fNote').value, noteOn: el('fNoteOn').checked, extras: every(), fixed: Array.prototype.map.call(el('fixedBox').children, function (w) { return w.read(); }) };
+    return { events: perEvent(), extras: every(), fixed: Array.prototype.map.call(el('fixedBox').children, function (w) { return w.read(); }) };
   }
-  ['fRating', 'fNote', 'fNoteOn'].forEach(function (id) { el(id).addEventListener('input', function () { formDirty = true; }); });
+  /** תצוגה של השאלות עם שם מופע אמיתי. */
+  function look() {
+    var name = S.recent[0] || 'הרצאה', ol = el('eventLook'), kinds = {}; KINDS.forEach(function (p) { kinds[p[0]] = p[1]; }); ol.textContent = '';
+    perEvent().forEach(function (x) {
+      var q = x.q.indexOf('{מופע}') < 0 ? '{מופע} - ' + x.q : x.q, li = node('li', q.split('{מופע}').join(name) + ' ');
+      li.appendChild(node('small', '(' + kinds[x.kind] + (x.required ? ', חובה' : '') + ')')); ol.appendChild(li);
+    });
+  }
 
   // ---------- לשוניות ----------
   var VIEWS = ['Plan', 'Form', 'Reports', 'Events', 'Trends'];
