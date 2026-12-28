@@ -28,7 +28,7 @@
     if (!token && !session) { showLogin(function () { call(fn, args, ok, bad); }); return; }
     // טקסט רגיל, כדי שהדפדפן לא ישלח בקשה מקדימה ש-Apps Script לא יודע לענות עליה
     var used = session;
-    send(used ? { session: used, fn: fn, args: args } : { token: token, keep: true, device: navigator.userAgent, fn: fn, args: args })
+    send(used ? { session: used, device: navigator.userAgent, fn: fn, args: args } : { token: token, keep: true, device: navigator.userAgent, fn: fn, args: args })
       .then(function (r) { if (!r.ok) throw new Error('השרת לא זמין כרגע (' + r.status + ')'); return r.json(); })
       .then(function (r) {
         if (r.session) { keep(r.session); token = ''; }
@@ -122,6 +122,7 @@
     var count = function (x) { return x.complete ? 'כולם ענו' : 'ענו ' + x.answered.length + ' מתוך ' + x.total; };
     var bar = function (x) {
       p(count(x)); var m = node('div', null, 'meter'), i = node('i'); i.style.width = Math.min(100, x.total ? x.answered.length / x.total * 100 : 0) + '%'; m.appendChild(i); live.appendChild(m);
+      if (x.repeats && x.repeats.length) p('נשלח יותר מפעם אחת: ' + x.repeats.map(function (r) { return r[0] + ' (' + r[1] + ' פעמים)'; }).join(', ') + '. מוצגת התשובה האחרונה.', 'miss');
       if (!x.complete && x.missing.length) p('עוד לא ענו: ' + x.missing.join(', '), 'miss');
     };
     if (!S.roster.length) { head('כדי להתחיל, צריך למלא את רשימת החניכים בתחתית העמוד.'); el('settings').open = true; }
