@@ -3,7 +3,7 @@ function Reports(H) {
   'use strict';
   var el = H.el, node = H.node, btn = H.btn, label = H.label, shift = H.shift, parse = H.parse;
   var D = null, loadedAt = 0, loading = false, PAGE = 30, SLOTS = ['#257de0', '#f47230', '#00b894'], GROUP = '#56675d';
-  var R = { from: '', to: '', names: [], shown: PAGE }, T = { from: '', to: '', picks: {} };
+  var R = { preset: 'last', from: '', to: '', names: [], shown: PAGE }, T = { preset: 'all', from: '', to: '', picks: {} }, failed = false;
 
   // ---------- נתונים ----------
   // הנתונים נטענים פעם אחת ונשארים בזיכרון של הדף בלבד, עד לחיצה על רענון או עד 9:00 בבוקר
@@ -15,17 +15,18 @@ function Reports(H) {
   function load(force) {
     if (!force && !stale()) { draw(); return; }
     if (loading) return;
-    loading = true; bar();
+    loading = true; failed = false; bar();
     H.call('getData', [], function (x) {
-      loading = false; D = index(x); loadedAt = Date.now(); bar(); draw();
+      loading = false; D = index(x); fit(R); fit(T); loadedAt = Date.now(); bar(); draw();
       if (force) H.refresh(); // גם שורת "ענו X מתוך Y"
-    }, function (e) { loading = false; bar(); if (D) draw(); H.fail(e); });
+    }, function (e) { loading = false; failed = true; bar(); if (D) draw(); H.fail(e); });
   }
   function bar() {
     var t = new Date(loadedAt), two = function (n) { return (n < 10 ? '0' : '') + n; }, b = el('dataRefresh');
     el('dataBar').hidden = !current();
-    el('dataTime').textContent = !D ? 'טוען את התשובות...' : 'התשובות נכונות ל-' + two(t.getHours()) + ':' + two(t.getMinutes()) + (t.toDateString() === new Date().toDateString() ? '' : ', ' + t.getDate() + '/' + (t.getMonth() + 1));
-    b.disabled = loading; b.textContent = loading ? 'רגע...' : 'רענון';
+    document.body.classList.toggle('nodata', !D);
+    el('dataTime').textContent = !D ? (failed ? 'לא הצלחנו לטעון את התשובות.' : 'טוען את התשובות...') : 'התשובות נכונות ל-' + two(t.getHours()) + ':' + two(t.getMinutes()) + (t.toDateString() === new Date().toDateString() ? '' : ', ' + t.getDate() + '/' + (t.getMonth() + 1));
+    b.disabled = loading; b.textContent = loading ? 'רגע...' : failed ? 'ניסיון נוסף' : 'רענון';
   }
   function draw() {
     var name = current(); if (!name) return;
@@ -89,14 +90,15 @@ function Reports(H) {
   }
 
   // ---------- רכיבים ----------
-  function table(heads, rows) {
+  /** wide = ממספר העמודה הזה והלאה מוסתר בטלפון. */
+  function table(heads, rows, wide) {
     var wrap = node('div', null, 'scroll'), t = node('table'), tr = node('tr');
-    heads.forEach(function (h) { tr.appendChild(node('th', h)); });
+    heads.forEach(function (h, i) { tr.appendChild(node('th', h, i >= wide ? 'wide' : '')); });
     t.appendChild(node('thead')).appendChild(tr);
     var tb = t.appendChild(node('tbody'));
     rows.forEach(function (r) {
       var x = tb.appendChild(node('tr'));
-      r.forEach(function (c) { var td = x.appendChild(node('td')); if (c instanceof Node) td.appendChild(c); else td.textContent = c == null ? '-' : c; });
+      r.forEach(function (c, i) { var td = x.appendChild(node('td', null, i >= wide ? 'wide' : '')); if (c instanceof Node) td.appendChild(c); else td.textContent = c == null ? '-' : c; });
     });
     wrap.appendChild(t); return wrap;
   }
@@ -112,31 +114,35 @@ function Reports(H) {
     box.appendChild(w);
   }
 
-  /** בחירת טווח: כפתורים מהירים ושני תאריכים. */
+  /** הטווחים המהירים, יחסית ליום האחרון שיש בו תשובות. */
+  function presets() {
+    var last = lastDay(), week = shift(last, -parse(last).getUTCDay());
+    return { last: ['היום האחרון', last, last], week: ['השבוע', week, last], prev: ['השבוע הקודם', shift(week, -7), shift(week, -1)], month: ['30 יום', shift(last, -29), last], all: ['הכול', D.days[0] || last, last] };
+  }
+  /** טווח מהיר זז קדימה כשמגיעות תשובות של יום חדש. תאריכים שנבחרו ביד נשארים. */
+  function fit(S) { var p = presets()[S.preset]; if (p) { S.from = p[1]; S.to = p[2]; } }
+
   function rangePicker(box, S, change) {
     box.textContent = '';
-    var last = lastDay(), week = shift(last, -parse(last).getUTCDay()), a = node('input'), b = node('input');
-    var set = function (from, to) { S.from = from; S.to = to; rangePicker(box, S, change); change(); };
-    var row = node('div', null, 'chips tight');
-    [['היום האחרון', last, last], ['השבוע', week, last], ['השבוע הקודם', shift(week, -7), shift(week, -1)], ['30 יום', shift(last, -29), last], ['הכול', D.days[0] || last, last]].forEach(function (p) {
-      var x = btn(p[0], function () { set(p[1], p[2]); }); x.setAttribute('aria-pressed', String(S.from === p[1] && S.to === p[2])); row.appendChild(x);
-    });
+    var P = presets(), row = node('div', null, 'chips tight'), redo = function () { H.keepFocus(function () { rangePicker(box, S, change); }); };
+    var chip = function (key, text, fn) { var x = btn(text, fn); x.dataset.k = box.id + key; x.setAttribute('aria-pressed', String(S.preset === key)); row.appendChild(x); };
+    Object.keys(P).forEach(function (k) { chip(k, P[k][0], function () { S.preset = k; fit(S); redo(); change(); }); });
+    chip('custom', 'תאריכים אחרים', function () { S.preset = 'custom'; redo(); });
     box.appendChild(row);
-    var pick = node('div', null, 'pick');
+    if (S.preset !== 'custom') return;
+    var a = node('input'), b = node('input'), pick = node('div', null, 'pick');
     [[a, 'מתאריך', 'from'], [b, 'עד תאריך', 'to']].forEach(function (p) {
       var w = node('label', p[1]); p[0].type = 'date'; p[0].value = S[p[2]]; w.appendChild(p[0]); pick.appendChild(w);
       p[0].onchange = function () {
         if (!p[0].value) return;
-        var from = a.value, to = b.value; if (from > to) { if (p[2] === 'from') to = from; else from = to; }
-        set(from, to);
+        S.from = a.value; S.to = b.value; if (S.from > S.to) S[p[2] === 'from' ? 'to' : 'from'] = p[0].value;
+        a.value = S.from; b.value = S.to; change();
       };
     });
     box.appendChild(pick);
   }
-  function lastDay() {
-    var today = H.state().today, full = D.days.filter(function (d) { return d <= today && D.items.some(function (i) { return i.d === d; }); });
-    return full.pop() || today;
-  }
+  function answered() { return uniq(D.items.map(function (i) { return i.d; })).sort(); }
+  function lastDay() { var today = H.state().today; return answered().filter(function (d) { return d <= today; }).pop() || today; }
 
   /** גרף קו עם סמן, חלונית ערכים וטבלה. הזמן מתקדם משמאל לימין. */
   function lineChart(box, dates, series) {
@@ -201,86 +207,119 @@ function Reports(H) {
 
   // ---------- דוחות ----------
   function drawReportFilters() {
-    if (!R.from) { R.from = R.to = lastDay(); }
+    fit(R);
     rangePicker(el('rRange'), R, function () { R.shown = PAGE; drawReport(); });
     var box = el('rNames'); box.textContent = '';
-    var all = btn('כולם', function () { R.names = []; drawReportFilters(); drawReport(); }); all.setAttribute('aria-pressed', String(!R.names.length)); box.appendChild(all);
+    var pick = function (names) { R.names = names; R.shown = PAGE; H.keepFocus(drawReportFilters); drawReport(); };
+    var chip = function (text, on, fn) { var b = btn(text, fn); b.dataset.k = 'who' + text; b.setAttribute('aria-pressed', String(on)); box.appendChild(b); return b; };
+    chip('כולם', !R.names.length, function () { pick([]); });
     everyone().forEach(function (n) {
-      var on = R.names.indexOf(n) >= 0, b = btn(n, function () { R.names = on ? R.names.filter(function (x) { return x !== n; }) : R.names.concat(n); R.shown = PAGE; drawReportFilters(); drawReport(); });
-      b.setAttribute('aria-pressed', String(on)); if (H.state().roster.indexOf(n) < 0) b.title = 'חניך קודם'; box.appendChild(b);
+      var on = R.names.indexOf(n) >= 0, b = chip(n, on, function () { pick(on ? R.names.filter(function (x) { return x !== n; }) : R.names.concat(n)); });
+      if (H.state().roster.indexOf(n) < 0) b.title = 'חניך קודם';
     });
-    el('rBy').disabled = R.names.length === 1;
+    el('rWhoSum').textContent = 'חניכים: ' + (!R.names.length ? 'כולם' : R.names.length === 1 ? R.names[0] : R.names.length + ' נבחרו');
+    el('rByLab').hidden = R.names.length === 1;
   }
+  function reset() { el('rFind').value = ''; el('rLow').checked = false; R.shown = PAGE; drawReport(); }
 
   function drawReport(full) {
-    var q = el('rFind').value.trim().toLowerCase(), low = el('rLow').checked, one = R.names.length === 1;
+    var q = el('rFind').value.trim(), low = el('rLow').checked, one = R.names.length === 1, some = R.names.length > 1, day = R.from === R.to;
     var mode = one ? 'name' : el('rBy').value, sum = el('rSum'), body = el('rBody'); sum.textContent = ''; body.textContent = '';
     var base = within(R.from, R.to).filter(function (i) { return !R.names.length || R.names.indexOf(i.n) >= 0; });
-    var items = base.filter(function (i) { return (!low || isLow(i)) && (!q || (i.n + '\n' + i.t + '\n' + i.x).toLowerCase().indexOf(q) >= 0); });
-    var days = daysIn(R.from, R.to), who = one ? R.names[0] : R.names.length ? R.names.length + ' חניכים' : 'כל החניכים';
-    el('rTitle').textContent = 'דוח משוב: ' + who + ', ' + range(R.from, R.to);
+    var items = base.filter(function (i) { return (!low || isLow(i)) && (!q || i.x.toLowerCase().indexOf(q.toLowerCase()) >= 0); });
+    var days = daysIn(R.from, R.to), who = !R.names.length ? '' : R.names.length <= 3 ? R.names.join(', ') : R.names.length + ' חניכים';
+    el('rTitle').textContent = (who ? who + ', ' : day ? '' : 'כל החניכים, ') + range(R.from, R.to);
+    el('rMoreSum').textContent = 'עוד אפשרויות' + (low || (mode === 'name' && !one) ? ' (מסונן)' : '');
+    var all = answered(); [['rPrev', all.filter(function (d) { return d < R.from; }).pop()], ['rNext', all.filter(function (d) { return d > R.to; })[0]]].forEach(function (p) {
+      el(p[0]).hidden = !day; el(p[0]).disabled = !p[1]; el(p[0]).onclick = function () { R.from = R.to = p[1]; R.preset = p[1] === lastDay() ? 'last' : ''; R.shown = PAGE; drawReportFilters(); drawReport(); };
+    });
     if (!base.length) { sum.appendChild(node('p', 'אין תשובות בבחירה הזאת.')); return; }
 
-    var people = everyone().filter(function (n) { return base.some(function (i) { return i.n === n; }) || (R.names.length ? R.names.indexOf(n) >= 0 : missedDays(n, R.from, R.to).length); });
-    var list = [['ממוצע', f1(mean(base)), 'מתוך ' + H.state().maxRating], ['ימים', String(uniq(base.map(function (i) { return i.d; })).length), ''], ['דירוגים נמוכים', String(rated(base).filter(isLow).length), 'עד ' + H.state().lowRating]];
-    if (R.names.length) list.splice(1, 0, ['לעומת שאר הקבוצה', signed(gap(base)), 'באותם מופעים']);
-    tiles(sum, list);
-    if (one) { var miss = missedDays(R.names[0], R.from, R.to); if (miss.length) sum.appendChild(node('p', 'לא מילא: ' + miss.map(label).join(', ') + '.')); }
-    else {
-      var d = node('details'); d.open = !!R.names.length || days.length > 1; d.className = 'data'; d.appendChild(node('summary', 'סיכום לפי חניך'));
-      d.appendChild(table(['חניך', 'ממוצע', 'מהקבוצה', 'מילא', 'נמוכים'], people.map(function (n) {
-        var mine = base.filter(function (i) { return i.n === n; }), done = days.filter(function (x) { return has(x, n); }).length, miss = missedDays(n, R.from, R.to).length;
-        return [link(n, function () { R.names = [n]; drawReportFilters(); drawReport(); el('viewReports').scrollIntoView(); }), score(mean(mine)), signed(gap(mine)), done + '/' + (done + miss), rated(mine).filter(isLow).length];
-      })));
-      sum.appendChild(d);
+    if (q || low) { // בזמן חיפוש מוצגות רק התוצאות, בלי סיכומים שמתייחסים להכול
+      var n = items.length, what = low ? (n === 1 ? 'דירוג נמוך אחד' : n + ' דירוגים נמוכים') : n === 1 ? 'תשובה אחת' : n + ' תשובות';
+      sum.appendChild(node('p', (n ? what : low ? 'לא נמצאו דירוגים נמוכים' : 'לא נמצאו תשובות') + (q ? ' עם "' + q + '"' : '') + ', ' + range(R.from, R.to) + '.'));
+      var acts = node('div', null, 'acts noprint'); acts.style.marginTop = '0';
+      if (R.preset !== 'all') acts.appendChild(link('חיפוש בכל התאריכים', function () { R.preset = 'all'; drawReportFilters(); drawReport(); }));
+      acts.appendChild(link('ניקוי החיפוש', reset)); sum.appendChild(acts);
+    } else {
+      var people = everyone().filter(function (n) { return base.some(function (i) { return i.n === n; }) || (R.names.length ? R.names.indexOf(n) >= 0 : missedDays(n, R.from, R.to).length); });
+      var max = 'מתוך ' + H.state().maxRating, done = uniq(base.map(function (i) { return i.n; })).length, lows = ['נמוכים', String(rated(base).filter(isLow).length), 'דירוג עד ' + H.state().lowRating];
+      if (one) {
+        var mine = days.filter(function (d) { return has(d, R.names[0]); }).length, miss = missedDays(R.names[0], R.from, R.to);
+        tiles(sum, [['ממוצע', f1(mean(base)), max], ['לעומת הקבוצה', signed(gap(base)), 'באותם מופעים'], lows]);
+        if (!day) sum.appendChild(node('p', 'מילא ' + (mine === 1 ? 'יום אחד' : mine + ' ימים') + '.' + (miss.length ? ' לא מילא: ' + miss.map(label).join(', ') + '.' : '')));
+      } else {
+        if (!some) tiles(sum, [['ממוצע', f1(mean(base)), max], day ? ['ענו', done + '/' + (done + H.state().roster.filter(function (n) { return !has(R.from, n) && D.first[n] && D.first[n] <= R.from; }).length), 'חניכים'] : ['ימים', String(uniq(base.map(function (i) { return i.d; })).length), 'עם משוב'], lows]);
+        var d = node('details'); d.open = some || !day; d.className = 'data'; d.appendChild(node('summary', some ? 'השוואה' : 'סיכום לפי חניך'));
+        d.appendChild(table(['חניך', 'ממוצע', 'לעומת הקבוצה', 'ימים שמילא', 'דירוגים נמוכים'], people.map(function (n) {
+          var mine = base.filter(function (i) { return i.n === n; }), did = days.filter(function (x) { return has(x, n); }).length, miss = missedDays(n, R.from, R.to).length;
+          return [link(n, function () { H.go('Reports', function () { R.names = [n]; R.shown = PAGE; el('rWho').open = roomy(); }); }), score(mean(mine)), signed(gap(mine)), did + '/' + (did + miss), rated(mine).filter(isLow).length];
+        }), 3));
+        sum.appendChild(d);
+      }
+      var ex = extraRows(base); if (ex.length) sum.appendChild(table(['שאלה נוספת', 'תוצאה', 'ענו'], ex));
     }
-    var ex = extraRows(base); if (ex.length) sum.appendChild(table(['שאלה נוספת', 'תוצאה', 'ענו'], ex));
-    if (q || low) sum.appendChild(node('p', items.length ? 'מוצגות ' + items.length + ' תשובות שמתאימות לסינון.' : 'אין תשובות שמתאימות לסינון.', 'hint'));
 
-    var cards = mode === 'name' ? byPerson(items, people) : byDay(items, q || low);
+    var cards = mode === 'name' ? byPerson(items, q) : byDay(items, q, low);
     cards.slice(0, full ? cards.length : R.shown).forEach(function (make) { body.appendChild(make()); });
     if (!full && cards.length > R.shown) body.appendChild(btn('עוד ' + Math.min(PAGE, cards.length - R.shown) + ' מתוך ' + (cards.length - R.shown), function () { R.shown += PAGE; drawReport(); }));
   }
 
-  function line(head, i) {
-    var p = node('p'); if (i.r || i.ev) p.appendChild(H.rate(i.raw)); p.appendChild(node('b', head));
-    if (i.x) p.appendChild(document.createTextNode((/[?:]$/.test(head) ? ' ' : ': ') + i.x)); return p;
+  /** טקסט שבו המילה שחיפשו מסומנת. */
+  function marked(p, text, q) {
+    var low = text.toLowerCase(), k = q ? q.toLowerCase() : '', at = 0, i;
+    while (k && (i = low.indexOf(k, at)) >= 0) { p.appendChild(document.createTextNode(text.slice(at, i))); p.appendChild(node('mark', text.slice(i, i + k.length))); at = i + k.length; }
+    p.appendChild(document.createTextNode(text.slice(at)));
   }
-  function byDay(items, filtered) {
-    var m = by(items, 'd');
+  function line(head, i, q) {
+    var p = node('p'); if (i.r || i.ev) p.appendChild(H.rate(i.raw)); p.appendChild(node('b', head));
+    if (i.x) { p.appendChild(document.createTextNode(/[?:]$/.test(head) ? ' ' : ': ')); marked(p, i.x, q); } return p;
+  }
+  function byDay(items, q, low) {
+    var m = by(items, 'd'), filtered = q || low;
     return Object.keys(m).sort().reverse().map(function (d) {
       return function () {
         var c = node('div', null, 'dcard'), h = node('h3', label(d) + '/' + d.slice(0, 4) + ' '), all = m[d], t = by(all, 't');
         if (!filtered) h.appendChild(node('span', 'ממוצע ' + f1(mean(all)) + ', ענו ' + uniq(all.map(function (i) { return i.n; })).length)); c.appendChild(h);
-        if (!filtered && !R.names.length) { var miss = H.state().roster.filter(function (n) { return missedDays(n, d, d).length; }); if (miss.length) c.appendChild(node('p', 'לא ענו: ' + miss.join(', '), 'hint first')); }
+        if (!filtered && !R.names.length) { var miss = H.state().roster.filter(function (n) { return D.first[n] && D.first[n] <= d && !has(d, n); }); if (miss.length) c.appendChild(node('p', (d === H.state().today ? 'עוד לא ענו: ' : 'לא ענו: ') + miss.join(', '), 'hint first')); }
         uniq(all.map(function (i) { return i.t; })).forEach(function (title) {
-          var g = t[title], a = mean(g); c.appendChild(node('h4', title + (a == null || filtered ? '' : ' - ממוצע ' + f1(a))));
-          g.slice().sort(function (x, y) { return (x.r || 99) - (y.r || 99); }).forEach(function (i) { c.appendChild(line(i.n, i)); });
+          var g = t[title].slice().sort(function (x, y) { return (x.r || 99) - (y.r || 99); }), a = mean(g); c.appendChild(node('h4', title + (a == null || filtered ? '' : ' - ממוצע ' + f1(a))));
+          // מי שלא כתב כלום מרוכז בשורה אחת. דירוג נמוך תמיד מקבל שורה משלו
+          var own = g.filter(function (i) { return filtered || i.x || isLow(i); }), rest = g.filter(function (i) { return own.indexOf(i) < 0; });
+          own.forEach(function (i) { c.appendChild(line(i.n, i, q)); });
+          var gave = rest.filter(function (i) { return i.r; }), not = rest.filter(function (i) { return !i.r; });
+          if (gave.length) c.appendChild(node('p', 'בלי הערה: ' + gave.map(function (i) { return i.n + ' ' + i.r; }).join(', '), 'quiet'));
+          if (not.length) c.appendChild(node('p', 'לא היו או לא דירגו: ' + not.map(function (i) { return i.n; }).join(', '), 'quiet'));
         });
         return c;
       };
     });
   }
-  function byPerson(items, people) {
+  function byPerson(items, q) {
     var out = [];
-    people.forEach(function (n) {
+    everyone().forEach(function (n) {
       var m = by(items.filter(function (i) { return i.n === n; }), 'd');
       Object.keys(m).sort().reverse().forEach(function (d) {
         out.push(function () {
           var c = node('div', null, 'dcard'), h = node('h3', (R.names.length === 1 ? '' : n + ', ') + label(d) + '/' + d.slice(0, 4) + ' '), whole = D.items.filter(function (i) { return i.d === d; });
           h.appendChild(node('span', 'ממוצע ' + f1(mean(whole.filter(function (i) { return i.n === n; }))) + ', הקבוצה ' + f1(mean(whole)))); c.appendChild(h);
-          m[d].forEach(function (i) { c.appendChild(line(i.t, i)); }); return c;
+          m[d].forEach(function (i) { c.appendChild(line(i.t, i, q)); }); return c;
         });
       });
     });
     return out;
   }
   function print() {
-    drawReport(true); var t = document.title; document.title = el('rTitle').textContent.replace(/[/:]/g, '.');
+    drawReport(true); var t = document.title; document.title = 'משוב ' + el('rTitle').textContent.replace(/[/:]/g, '.');
     window.addEventListener('afterprint', function () { document.title = t; drawReport(); }, { once: true });
     window.print();
   }
-  function open(from, to, names) { R.from = from; R.to = to; R.names = names || []; R.shown = PAGE; el('rFind').value = ''; el('rLow').checked = false; H.view('Reports'); }
+  function open(from, to, names, preset) {
+    H.go('Reports', function () {
+      R.from = from; R.to = to; R.names = names || []; R.shown = PAGE; R.preset = preset || (from === to ? '' : 'custom'); el('rFind').value = ''; el('rLow').checked = false; el('rWho').open = roomy();
+      if (D && from === to && from === lastDay()) R.preset = 'last';
+    });
+  }
 
   // ---------- מופעים ----------
   function eventGroups(items) {
@@ -305,20 +344,20 @@ function Reports(H) {
       x.sort(function (a, b) { return (a.r || 99) - (b.r || 99); }).forEach(function (i) { c.appendChild(line(i.n, i)); }); box.appendChild(c);
     });
   }
-  function openEvent(name) { el('evq').value = name; H.view('Events'); }
+  function openEvent(name) { H.go('Events', function () { el('evq').value = name; }); }
 
   // ---------- מגמות ----------
-  function drawTrendFilters() {
-    if (!T.from) { T.to = lastDay(); T.from = D.days[0] || T.to; }
-    rangePicker(el('tRange'), T, drawTrends);
-    var box = el('tNames'); box.textContent = '';
+  function drawTrendFilters() { fit(T); el('tMax').textContent = H.state().maxRating; rangePicker(el('tRange'), T, drawTrends); }
+  function compareChips(box) {
+    box.appendChild(node('p', 'השוואה לחניכים (עד שלושה)', 'lab')); var w = box.appendChild(node('div', null, 'chips tight'));
     everyone().forEach(function (n) {
       var on = T.picks[n] != null, b = btn(n, function () {
         if (on) delete T.picks[n]; else { var used = Object.keys(T.picks).map(function (k) { return T.picks[k]; }), free = [0, 1, 2].filter(function (s) { return used.indexOf(s) < 0; })[0]; if (free == null) { H.say('אפשר להשוות עד שלושה חניכים', true); return; } T.picks[n] = free; }
-        drawTrendFilters(); drawTrends();
-      }); b.setAttribute('aria-pressed', String(on)); box.appendChild(b);
+        var y = window.scrollY; H.keepFocus(drawTrends); window.scrollTo(0, y);
+      }); b.dataset.k = 'cmp' + n; b.setAttribute('aria-pressed', String(on)); w.appendChild(b);
     });
   }
+  var moreOpen = false;
   function drawTrends() {
     var box = el('tBody'); box.textContent = '';
     var items = within(T.from, T.to), days = uniq(rated(items).map(function (i) { return i.d; })).sort(), m = by(items, 'd');
@@ -348,12 +387,17 @@ function Reports(H) {
 
     // קו זמן
     var picks = Object.keys(T.picks).sort(function (a, b) { return T.picks[a] - T.picks[b]; });
-    lineChart(section(box, 'הממוצע היומי', picks.length ? '' : 'אפשר לבחור למעלה עד שלושה חניכים להשוואה.'), days, [{ name: 'כל הקבוצה', color: GROUP, values: days.map(function (d) { return mean(m[d]); }) }].concat(picks.map(function (n) {
+    var last = days[days.length - 1], got = uniq(items.filter(function (i) { return i.d === last; }).map(function (i) { return i.n; })).length, all = H.state().roster.length;
+    var cs = section(box, 'הממוצע היומי', last === H.state().today && got < all ? 'היום האחרון עוד חלקי: ענו ' + got + ' מתוך ' + all + '.' : '');
+    lineChart(cs, days, [{ name: 'כל הקבוצה', color: GROUP, values: days.map(function (d) { return mean(m[d]); }) }].concat(picks.map(function (n) {
       return { name: n, color: SLOTS[T.picks[n]], values: days.map(function (d) { return mean(m[d].filter(function (i) { return i.n === n; })); }) };
     })));
 
+    compareChips(cs);
+    var spot = box.appendChild(node('div')); // טבלת החניכים, לפני מפת החום
+
     // מפת חום
-    var heat = section(box, 'כל חניך בכל יום', 'מהיום האחרון אחורה. לחיצה על תא פותחת את הדוח של אותו יום.'), back = days.slice().reverse();
+    var heat = section(box, 'כל חניך בכל יום', 'מהיום האחרון אחורה. אפשר לגלול הצידה לימים קודמים. לחיצה על תא פותחת את הדוח של אותו יום.'), back = days.slice().reverse();
     var ht = table(['חניך'].concat(back.map(short)), people.map(function (n) {
       return [n].concat(back.map(function (d) {
         if (!has(d, n)) return node('span', '·', 'none');
@@ -363,12 +407,13 @@ function Reports(H) {
     heat.appendChild(node('p', 'אדום: עד ' + H.state().lowRating + '. צהוב: מתחת ל-' + (H.state().maxRating - 1) + '. ירוק: ' + (H.state().maxRating - 1) + ' ומעלה. נקודה: לא מילא.', 'hint'));
 
     // חניכים
-    var pt = section(box, 'חניכים, מהירידה הגדולה לעלייה', '"מהקבוצה" הוא הפער משאר החניכים על אותם מופעים. "שינוי" הוא חמשת הימים האחרונים לעומת הימים שלפניהם, ודורש לפחות שמונה ימים.');
-    pt.appendChild(table(['חניך', 'ממוצע', 'מהקבוצה', 'שינוי', 'מילא', 'נמוכים'], stats.sort(function (a, b) { return (a.move == null ? 9 : a.move) - (b.move == null ? 9 : b.move); }).map(function (s) {
-      return [link(s.n, function () { open(T.from, T.to, [s.n]); }), score(s.avg), signed(s.gap), signed(s.move), s.done + '/' + (s.done + s.miss), s.low];
-    })));
+    var pt = section(spot, 'חניכים, מהירידה הגדולה לעלייה', 'לעומת הקבוצה: \u200e+0.4 אומר שדירג גבוה יותר מהאחרים באותם מופעים. שינוי לאחרונה: חמשת הימים האחרונים לעומת הימים שלפניהם, משמונה ימים ומעלה.');
+    pt.appendChild(table(['חניך', 'ממוצע', 'לעומת הקבוצה', 'שינוי לאחרונה', 'ימים שמילא', 'דירוגים נמוכים'], stats.sort(function (a, b) { return (a.move == null ? 9 : a.move) - (b.move == null ? 9 : b.move); }).map(function (s) {
+      return [link(s.n, function () { open(T.from, T.to, [s.n], T.preset); }), score(s.avg), signed(s.gap), signed(s.move), s.done + '/' + (s.done + s.miss), s.low];
+    }), 4));
 
     // מופעים
+    var more = node('details', null, 'box'); more.appendChild(node('summary', 'עוד על המופעים וימי השבוע')); more.open = moreOpen; more.ontoggle = function () { moreOpen = more.open; }; box.appendChild(more); box = more;
     var rep = groups.filter(function (g) { return g.days >= 3; }).sort(function (a, b) { return b.days - a.days; });
     var name = function (g) { return link(g.name, function () { openEvent(g.name); }); };
     if (rep.length) section(box, 'מופעים שחוזרים', '"שינוי" משווה את המחצית האחרונה של הפעמים לראשונה, מארבע פעמים ומעלה.').appendChild(table(['מופע', 'פעמים', 'ממוצע', 'שינוי'], rep.map(function (g) { return [name(g), g.days, score(g.avg), signed(g.move)]; })));
@@ -402,12 +447,16 @@ function Reports(H) {
   el('rLow').onchange = function () { R.shown = PAGE; drawReport(); };
   el('rBy').onchange = function () { R.shown = PAGE; drawReport(); };
   el('rPrint').onclick = print;
+  function roomy() { return window.innerWidth > 700; }
+  el('rWho').open = roomy();
   el('evq').onchange = function () { if (D) drawEvent(); };
   var wide = window.innerWidth;
   window.addEventListener('resize', function () { if (window.innerWidth === wide || !D) return; wide = window.innerWidth; if (!el('viewTrends').hidden) drawTrends(); if (!el('viewEvents').hidden) drawEvent(); });
 
   return {
     open: open,
+    snap: function () { return { R: JSON.parse(JSON.stringify(R)), T: JSON.parse(JSON.stringify(T)), find: el('rFind').value, low: el('rLow').checked, by: el('rBy').value, ev: el('evq').value }; },
+    restore: function (s) { R = s.R; T = s.T; el('rFind').value = s.find; el('rLow').checked = s.low; el('rBy').value = s.by; el('evq').value = s.ev; },
     show: function () { bar(); if (current()) load(false); },
   };
 }
