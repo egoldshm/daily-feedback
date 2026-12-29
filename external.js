@@ -17,6 +17,7 @@
   function shift(d, n) { var x = parse(d); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
   function dow(d) { return parse(d).getUTCDay(); }
   function dm(d) { var x = parse(d); return x.getUTCDate() + '/' + (x.getUTCMonth() + 1); }
+  function away(d) { var n = Math.round((parse(d) - parse(S.today)) / 864e5); return n === 0 ? 'היום' : n === 1 ? 'מחר' : n === 2 ? 'מחרתיים' : 'בעוד ' + n + ' ימים'; }
   function sunday(d) { return shift(d, -dow(d)); }
   function has(v) { return v && v !== '—' && v !== '-' ? v : ''; }
   function gone(i) { return open_(i) && i.date && i.date < S.today; } // היום עבר והזימון לא יצא
@@ -347,9 +348,10 @@
       });
     };
     if (F.ana !== 'past') {
-      var gap = [], d, end = shift(sunday(S.today), 20); for (d = S.today; d <= end; d = shift(d, 1)) if (dow(d) < 5 && !S.invites.some(function (i) { return i.date === d && i.status === YES; })) gap.push(d);
-      var c = card('ימים קרובים בלי אף אחד שזומן', true); c.appendChild(node('p', gap.length ? 'עד ' + dm(end) + ', ראשון עד חמישי. לחיצה פותחת את השבוע ביומן.' : 'בכל הימים עד ' + dm(end) + ' יש מישהו שזומן.', 'hint'));
-      var ch = node('div', null, 'chips'); gap.forEach(function (x) { var n = S.invites.filter(function (i) { return i.date === x && open_(i); }).length, t = topic(x); ch.appendChild(btn(NAMES[dow(x)] + ' ' + dm(x) + (t && t.text ? ', ' + t.text : '') + (n ? ' (' + n + ' לא סגורים)' : ''), function () { at(x); drawCal(); go('Cal'); })); }); c.appendChild(ch);
+      var gap = [], d, end = S.invites.reduce(function (m, i) { return i.date > m && i.status !== NO ? i.date : m; }, ''); // עד הזימון האחרון שלא בוטל
+      for (d = S.today; d <= end; d = shift(d, 1)) if (dow(d) < 5 && !S.invites.some(function (i) { return i.date === d && i.status === YES; })) gap.push(d);
+      var c = card('ימים קרובים בלי אף אחד שזומן', true); c.appendChild(node('p', end < S.today ? 'אין זימונים מהיום והלאה.' : gap.length ? 'מהיום עד הזימון האחרון, יום ' + NAMES[dow(end)] + ' ' + dm(end) + ' (' + away(end) + '), בלי שישי ושבת. לחיצה פותחת את היום ביומן.' : 'בכל הימים עד הזימון האחרון, יום ' + NAMES[dow(end)] + ' ' + dm(end) + ' (' + away(end) + '), יש מישהו שזומן.', 'hint'));
+      var ch = node('div', null, 'gaps'), chips = function (all) { ch.textContent = ''; (all ? gap : gap.slice(0, 30)).forEach(function (x) { var n = S.invites.filter(function (i) { return i.date === x && open_(i); }).length, t = topic(x); ch.appendChild(put(btn(null, function () { at(x); drawCal(); go('Cal'); }, 'gap'), node('b', 'יום ' + NAMES[dow(x)] + ' ' + dm(x)), node('span', away(x)), node('small', [t && t.text, n ? many(n, 'זימון אחד לא סגור', 'זימונים לא סגורים') : 'אין זימונים'].filter(Boolean).join(' · ')))); }); if (!all && gap.length > 30) ch.appendChild(btn('עוד ' + (gap.length - 30) + ' ימים', function () { chips(true); }, 'link')); }; chips(false); c.appendChild(ch);
     }
     bars('עומס לפי שבוע', function (i) { return sunday(i.date); }, function (a, b) { return a < b ? -1 : 1; }, true);
     bars('ימים לכל אדם', who); bars('לפי מזמן', function (i) { return i.by; }); bars('לפי מקצוע', function (i) { return i.subject; }, null, false, 'רק מה שנרשם בעמודת "מקצוע" של הזימון.'); bars('לפי סוג', function (i) { return i.type; });
