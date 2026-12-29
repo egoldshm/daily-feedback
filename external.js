@@ -113,10 +113,7 @@
   function render() { keepFocus(render_); if (card && el('dlg').open) again(card); }
   function render_() {
     el('loading').hidden = true; el('login').hidden = true; el('app').hidden = false; el('links').hidden = false;
-    var L = el('links'); L.textContent = '';
-    var a = node('a', 'משוב יומי'); a.href = './'; L.appendChild(a);
-    a = node('a', 'הגיליון'); a.href = S.sheet; a.target = '_blank'; a.rel = 'noopener'; L.appendChild(a);
-    [['רענון', function () { load(false); }], ['יציאה', auth.signOut]].forEach(function (x) { var b = node('a', x[0]); b.href = '#'; b.onclick = function (e) { e.preventDefault(); x[1](); }; L.appendChild(b); });
+    auth.menu('external.html', true, S.owner, [['הגיליון', S.sheet], ['רענון', function () { load(false); }]]);
     options('iBy', 'כולם', S.inviters.concat(S.invites.map(function (i) { return i.by; }))); options('iType', 'הכול', S.types.concat(S.invites.map(function (i) { return i.type; })));
     drawCal(); drawInv(); drawPeo(); drawAna();
     ['howCal', 'howInv'].forEach(function (id) { el(id).textContent = ''; put(el(id), howBanner()); });

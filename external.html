@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self' https://accounts.google.com/gsi/client; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:">
-<title>אנשי חוץ</title>
+<title>אנשי חוץ | סגל קודקוד</title>
 <style>
   :root { --bg:#eef3ef; --panel:#fff; --ink:#1b2a22; --soft:#56675d; --line:#cfdad2; --main:#1f6b4a; --main-d:#17523a; --bad:#a3341f; --todo:#fdecd8; --todo-l:#c8741c; }
   * { box-sizing:border-box; }
@@ -84,16 +84,18 @@
     .bar p { flex-basis:100%; } #viewCal .bar .main { margin-inline-start:auto; } .wrap { padding-top:12px; }
     h1 { font-size:20px; } .tabs button { font-size:15px; }
   }
+  .sections { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:14px; } .sections a { padding:8px 12px; color:var(--ink); text-decoration:none; border-bottom:3px solid transparent; margin-bottom:-1px; } .sections a:hover { border-color:var(--line); } .sections a[aria-current] { border-color:var(--main); color:var(--main); font-weight:700; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>אנשי חוץ</h1><div class="links" id="links" hidden></div></div>
+  <div class="top"><h1 id="site">סגל קודקוד</h1><div class="links" id="links" hidden></div></div>
+  <nav class="sections" id="sections" aria-label="חלקי האתר" hidden></nav>
   <p id="stamp"></p>
   <p id="loading">טוען...</p>
   <div class="card" id="login" hidden><h2>כניסה</h2><p id="loginText"></p><div id="googleButton"></div></div>
   <div id="app" hidden>
-    <div class="tabs" role="tablist" aria-label="חלקי האתר">
+    <div class="tabs" role="tablist" aria-label="תצוגות">
       <button role="tab" id="tabCal" aria-controls="viewCal" aria-selected="true">יומן</button>
       <button role="tab" id="tabInv" aria-controls="viewInv" aria-selected="false">זימונים</button>
       <button role="tab" id="tabPeo" aria-controls="viewPeo" aria-selected="false">אנשים</button>
@@ -140,10 +142,10 @@
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div id="msg" role="status" popover="manual"></div>
 <div id="sync" role="status" popover="manual"></div>
-<script src="config.js?v=20"></script>
-<script src="auth.js?v=20"></script>
-<script src="sync.js?v=20"></script>
-<script src="external.js?v=20"></script>
+<script src="config.js?v=22"></script>
+<script src="auth.js?v=22"></script>
+<script src="sync.js?v=22"></script>
+<script src="external.js?v=22"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* הכניסה המשותפת לשני הדפים: משוב יומי ואנשי חוץ. נכנסים פעם אחת, ושני הדפים מחוברים. */
+/* הכניסה והתפריט המשותפים לכל הדפים. נכנסים פעם אחת, וכל הדפים מחוברים. */
 function Auth(H) {
   'use strict';
   var el = H.el;
@@ -25,6 +25,7 @@ function Auth(H) {
         if (r.session) { keep(r.session); token = ''; }
         if (r.login && used) { if (session === used) keep(''); call(fn, args, ok, bad, ms); } // המפתח פג או בוטל: כניסה מחדש, והפעולה ממשיכה
         else if (r.login) { var who = email; token = ''; showLogin(function () { call(fn, args, ok, bad, ms); }, who); }
+        else if (/^המערכת עברה לכתובת חדשה: https:/.test(r.error || '')) moved(r.error);
         else if (r.error) bad(new Error(r.error));
         else ok(r.data);
       })
@@ -34,10 +35,30 @@ function Auth(H) {
   // מה שנכתב בדף נשמר, והפעולה שנקטעה ממשיכה לבד אחרי ההתחברות
   function showLogin(next, refused) {
     retry = next;
-    H.hide.forEach(function (id) { el(id).hidden = true; });
+    ['sections'].concat(H.hide).forEach(function (id) { el(id).hidden = true; });
     el('login').hidden = false;
     el('loginText').textContent = refused ? 'החשבון ' + refused + ' לא מורשה, או שההתחברות פגה. אפשר לנסות שוב או לבחור חשבון אחר.' : H.text;
     showButton(!refused);
+  }
+
+  /** התפריט העליון. דף חדש באתר = שורה אחת כאן. extra = קישורים של הדף הנוכחי: כתובת או פעולה. */
+  function menu(page, external, admin, extra) {
+    function link(box, text, to) {
+      var a = document.createElement('a'); a.textContent = text; a.href = typeof to === 'string' ? to : '#';
+      if (typeof to !== 'string') a.onclick = function (e) { e.preventDefault(); to(); }; else if (to.indexOf('https:') === 0) { a.target = '_blank'; a.rel = 'noopener'; }
+      box.appendChild(a); return a;
+    }
+    var N = el('sections'), L = el('links'); N.textContent = L.textContent = ''; N.hidden = L.hidden = false;
+    [['משוב יומי', './', true], ['אנשי חוץ', 'external.html', external], ['הגדרות', 'settings.html', admin]].forEach(function (x) { if (x[2]) { var a = link(N, x[0], x[1]); if (x[1] === page) a.setAttribute('aria-current', 'page'); } });
+    extra.forEach(function (x) { if (x[1]) link(L, x[0], x[1]); }); link(L, 'יציאה', signOut).title = email;
+  }
+
+  /** המערכת הועברה לחשבון אחר. מי שנשאר עם הקישור הישן מקבל את החדש. */
+  function moved(text) {
+    var a = document.createElement('a'); a.href = text.slice(text.indexOf('https:')); a.textContent = 'מעבר לאתר החדש';
+    ['sections'].concat(H.hide).forEach(function (id) { el(id).hidden = true; });
+    el('login').hidden = false; el('googleButton').hidden = true; el('loginText').textContent = 'האתר עבר לכתובת חדשה, וכדאי לשמור אותה. '; el('loginText').appendChild(a);
+    if (H.moved) H.moved();
   }
 
   function showButton(auto) {
@@ -55,7 +76,7 @@ function Auth(H) {
     token = r.credential;
     try { email = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch (e) { email = ''; }
     el('login').hidden = true;
-    H.back();
+    (el('sections').hidden = !el('sections').firstChild, H.back());
     var next = retry; retry = null;
     if (next) next();
   }
@@ -66,5 +87,5 @@ function Auth(H) {
     if (old) send({ session: old, fn: 'logout' }).then(done, done); else done();
   }
 
-  return { call: call, signOut: signOut, email: function () { return email; }, active: function () { return !!(token || session); } };
+  return { call: call, menu: menu, signOut: signOut, email: function () { return email; }, active: function () { return !!(token || session); } };
 }
