@@ -6,25 +6,29 @@ function Auth(H) {
   var KEEP = 'daily-feedback-session', session = '';
   try { session = localStorage.getItem(KEEP) || ''; } catch (e) {}
   function keep(id) { session = id; try { if (id) localStorage.setItem(KEEP, id); else localStorage.removeItem(KEEP); } catch (e) {} }
-  function send(body) { return fetch(SETTINGS.API_URL, { method: 'POST', body: JSON.stringify(body), credentials: 'omit' }); }
+  function send(body, ms) {
+    var stop = new AbortController(), t = ms && setTimeout(function () { stop.abort(); }, ms), end = function (x) { clearTimeout(t); return x; };
+    return fetch(SETTINGS.API_URL, { method: 'POST', body: JSON.stringify(body), credentials: 'omit', signal: stop.signal }).then(end, function (e) { end(); throw e; });
+  }
+  function again(text) { var e = new Error(text); e.retry = true; return e; } // תקלת תקשורת, שאפשר לנסות שוב אחריה
 
   var token = '', email = '', retry = null, buttonReady = false;
 
-  function call(fn, args, ok, bad) {
+  function call(fn, args, ok, bad, ms) {
     bad = bad || H.fail;
-    if (!token && !session) { showLogin(function () { call(fn, args, ok, bad); }); return; }
+    if (!token && !session) { showLogin(function () { call(fn, args, ok, bad, ms); }); return; }
     // טקסט רגיל, כדי שהדפדפן לא ישלח בקשה מקדימה ש-Apps Script לא יודע לענות עליה
     var used = session;
-    send(used ? { session: used, device: navigator.userAgent, fn: fn, args: args } : { token: token, keep: true, device: navigator.userAgent, fn: fn, args: args })
-      .then(function (r) { if (!r.ok) throw new Error('השרת לא זמין כרגע (' + r.status + ')'); return r.json(); })
+    send(used ? { session: used, device: navigator.userAgent, fn: fn, args: args } : { token: token, keep: true, device: navigator.userAgent, fn: fn, args: args }, ms)
+      .then(function (r) { if (!r.ok) throw again('השרת לא זמין כרגע (' + r.status + ')'); return r.json().catch(function () { throw again('השרת לא ענה כמו שצריך'); }); })
       .then(function (r) {
         if (r.session) { keep(r.session); token = ''; }
-        if (r.login && used) { if (session === used) keep(''); call(fn, args, ok, bad); } // המפתח פג או בוטל: כניסה מחדש, והפעולה ממשיכה
-        else if (r.login) { var who = email; token = ''; showLogin(function () { call(fn, args, ok, bad); }, who); }
+        if (r.login && used) { if (session === used) keep(''); call(fn, args, ok, bad, ms); } // המפתח פג או בוטל: כניסה מחדש, והפעולה ממשיכה
+        else if (r.login) { var who = email; token = ''; showLogin(function () { call(fn, args, ok, bad, ms); }, who); }
         else if (r.error) bad(new Error(r.error));
         else ok(r.data);
       })
-      .catch(function (e) { bad(e instanceof TypeError ? new Error('אין חיבור לשרת. כדאי לבדוק את האינטרנט ולנסות שוב') : e); });
+      .catch(function (e) { bad(e instanceof TypeError || e.name === 'AbortError' ? again('אין חיבור לשרת. כדאי לבדוק את האינטרנט ולנסות שוב') : e); });
   }
 
   // מה שנכתב בדף נשמר, והפעולה שנקטעה ממשיכה לבד אחרי ההתחברות
