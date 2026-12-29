@@ -110,7 +110,8 @@
       b.appendChild(node('span', "אבגדהוש"[i] + "׳")); b.appendChild(node('small', parse(d).getUTCDate() + '/' + (parse(d).getUTCMonth() + 1))); b.appendChild(node('span', '', 'dot'));
       b.setAttribute('aria-label', label(d) + (day && day.events.length ? ', יש לו"ז' : '') + (d >= S.today && lacks(day) ? ', חסרה שאלה יומית' : '')); if (d === sel) b.setAttribute('aria-current', 'date'); b.dataset.k = 'day' + i; w.appendChild(b);
     })(shift(start, i), i);
-    var next = btn('›', function () { go(shift(sel, 7)); }, 'nav'); next.setAttribute('aria-label', 'שבוע הבא'); w.appendChild(next);
+    var next = btn('›', function () { go(shift(sel, 7)); }, 'nav'); next.setAttribute('aria-label', 'שבוע הבא');
+    var home = btn(sel === S.today ? 'היום' : 'חזרה להיום', function () { go(S.today); }, 'home' + (sel === S.today ? ' here' : '')); home.disabled = sel === S.today; w.appendChild(home); w.appendChild(next);
   }
 
   function go(d) {

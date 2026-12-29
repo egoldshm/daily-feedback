@@ -98,7 +98,7 @@
     var m = pad(day), list = S.invites.filter(function (i) { return pad(i.date) === m; }), box = el('month'), grid = node('div', null, 'grid'), d, x = parse(m + '-01'), end;
     x.setUTCMonth(x.getUTCMonth() + 1); end = shift(x.toISOString().slice(0, 10), -1);
     var from = sunday(m + '-01'), last = shift(sunday(end), 6), full = S.invites.some(function (i) { return i.date >= from && i.date <= last && dow(i.date) > 4; }) || dow(day) > 4;
-    el('wTitle').textContent = MONTHS[+m.slice(5) - 1] + ' ' + m.slice(0, 4); el('wNow').textContent = 'היום'; el('wNow').hidden = day === S.today;
+    el('wTitle').textContent = MONTHS[+m.slice(5) - 1] + ' ' + m.slice(0, 4); el('wNow').hidden = day === S.today;
     el('wPrev').setAttribute('aria-label', 'החודש הקודם'); el('wNext').setAttribute('aria-label', 'החודש הבא');
     summary(list, 'אין זימונים בחודש הזה.');
     if (!full && dow(m + '-01') > 4) from = shift(from, 7); // שבוע שכולו מהחודש הקודם
@@ -119,7 +119,7 @@
     for (d = 6; d > 4; d--) if (list.some(function (i) { return i.date === shift(week, d); })) { n = d + 1; break; }
     var now = sunday(S.today);
     el('wTitle').textContent = (week === now ? 'השבוע, ' : week === shift(now, 7) ? 'שבוע הבא, ' : '') + dm(week) + ' עד ' + dm(shift(week, n - 1));
-    el('wNow').textContent = 'השבוע'; el('wNow').hidden = week === now; el('wPrev').setAttribute('aria-label', 'השבוע הקודם'); el('wNext').setAttribute('aria-label', 'השבוע הבא');
+    el('wNow').hidden = week === now; el('wPrev').setAttribute('aria-label', 'השבוע הקודם'); el('wNext').setAttribute('aria-label', 'השבוע הבא');
     summary(list, 'אין זימונים בשבוע הזה.');
     box.textContent = ''; box.className = 'days' + (n === 6 ? ' six' : n === 7 ? ' seven' : '');
     for (d = 0; d < n; d++) box.appendChild(dayCard(shift(week, d), list));

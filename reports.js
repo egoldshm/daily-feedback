@@ -230,6 +230,8 @@ function Reports(H) {
     var days = daysIn(R.from, R.to), who = !R.names.length ? '' : R.names.length <= 3 ? R.names.join(', ') : R.names.length + ' חניכים';
     el('rTitle').textContent = (who ? who + ', ' : day ? '' : 'כל החניכים, ') + range(R.from, R.to);
     el('rMoreSum').textContent = 'עוד אפשרויות' + (low || (mode === 'name' && !one) ? ' (מסונן)' : '');
+    var latest = lastDay(); el('rNow').hidden = !day || R.from === latest; el('rNow').textContent = latest === H.state().today ? 'חזרה להיום' : 'חזרה ליום האחרון';
+    el('rNow').onclick = function () { R.preset = 'last'; fit(R); R.shown = PAGE; drawReportFilters(); drawReport(); };
     var all = answered(); [['rPrev', all.filter(function (d) { return d < R.from; }).pop()], ['rNext', all.filter(function (d) { return d > R.to; })[0]]].forEach(function (p) {
       el(p[0]).hidden = !day; el(p[0]).disabled = !p[1]; el(p[0]).onclick = function () { R.from = R.to = p[1]; R.preset = p[1] === lastDay() ? 'last' : ''; R.shown = PAGE; drawReportFilters(); drawReport(); };
     });

@@ -38,6 +38,7 @@
   .cell { display:flex; flex-direction:column; align-items:center; gap:2px; min-height:68px; padding:5px 2px; border-color:transparent; } .cell b { font-size:16px; line-height:1.3; font-weight:600; } .cell.past b { color:var(--soft); font-weight:400; } .cell.out { opacity:.5; background:none; } .cell.now b { background:var(--main); color:#fff; border-radius:12px; min-width:30px; padding:0 6px; }
   .cell[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--main); } .cell small { max-width:100%; padding:0 2px; font-size:12px; line-height:1.3; color:var(--soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .marks { display:flex; gap:3px; min-height:19px; } .marks i { font-style:normal; font-size:13px; font-weight:600; line-height:19px; min-width:19px; padding:0 5px; border-radius:10px; text-align:center; } .marks .c1 { color:#fff; } .marks .c2 { color:var(--ink); }
+  #wNow { display:block; margin:-4px auto 12px; padding:4px 18px; min-height:40px; border-radius:20px; border-color:var(--main); color:var(--main); font-weight:600; }
   #iMore { display:none; }
   .topic { width:100%; min-height:36px; padding:4px 8px; margin-bottom:8px; background:var(--bg); border-color:transparent; text-align:right; font-weight:600; overflow-wrap:anywhere; } .topic.none { font-weight:400; color:var(--soft); }
   .who { display:block; width:100%; text-align:right; padding:7px 9px; margin-bottom:6px; min-height:0; border-inline-start:5px solid var(--line); overflow-wrap:anywhere; } .who b { display:block; font-weight:600; } .who small { display:block; color:var(--soft); font-size:14px; line-height:1.35; }
@@ -93,7 +94,8 @@
     </div>
     <div id="viewCal" role="tabpanel" aria-labelledby="tabCal">
       <div class="head"><button id="wPrev" class="arrow" aria-label="השבוע הקודם">‹</button><h2 id="wTitle"></h2><button id="wNext" class="arrow" aria-label="השבוע הבא">›</button></div>
-      <div class="bar"><p id="wSum" role="status"></p><div class="seg" role="group" aria-label="תצוגת היומן"><button id="mMonth">חודש</button><button id="mWeek">שבוע</button></div><button id="wNow">השבוע</button><button class="main" id="wAdd">זימון חדש</button></div>
+      <button id="wNow" hidden>חזרה להיום</button>
+      <div class="bar"><p id="wSum" role="status"></p><div class="seg" role="group" aria-label="תצוגת היומן"><button id="mMonth">חודש</button><button id="mWeek">שבוע</button></div><button class="main" id="wAdd">זימון חדש</button></div>
       <div id="days"></div>
       <div id="month" hidden></div>
     </div>
@@ -128,9 +130,9 @@
 </div>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div id="msg" role="status" popover="manual"></div>
-<script src="config.js?v=18"></script>
-<script src="auth.js?v=18"></script>
-<script src="external.js?v=18"></script>
+<script src="config.js?v=19"></script>
+<script src="auth.js?v=19"></script>
+<script src="external.js?v=19"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 </body>
 </html>
