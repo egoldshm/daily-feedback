@@ -17,7 +17,7 @@
   button { cursor:pointer; border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:8px 14px; min-height:42px; }
   button:hover { border-color:var(--main); } button:disabled { opacity:.55; cursor:default; }
   button.main { background:var(--main); border-color:var(--main); color:#fff; font-weight:600; } button.main:hover { background:var(--main-d); }
-  button.link { border:0; background:none; padding:4px 0; min-height:0; color:var(--main); text-decoration:underline; text-align:right; }
+  button.link { border:0; background:none; padding:6px 0; min-height:36px; color:var(--main); text-decoration:underline; text-align:right; }
   button.del { color:var(--bad); }
   :focus-visible { outline:3px solid var(--main); outline-offset:1px; }
   a { color:var(--main); }
@@ -33,6 +33,12 @@
   .days { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; align-items:start; } .days.six { grid-template-columns:repeat(6,1fr); } .days.seven { grid-template-columns:repeat(7,1fr); }
   .day { background:var(--panel); border-radius:10px; overflow:hidden; } .day > div { padding:8px 10px 10px; }
   .band { background:var(--main); color:#fff; font-weight:600; padding:7px 10px; display:flex; justify-content:space-between; gap:8px; } .band small { font-weight:400; color:#dcebe3; font-size:14px; } .day.past .band { background:#6b7d73; } .day.today { box-shadow:0 0 0 3px var(--main); }
+  .seg { display:flex; } .seg button { border-radius:0; } .seg button:first-child { border-radius:0 8px 8px 0; } .seg button:last-child { border-radius:8px 0 0 8px; border-inline-start:0; } .seg button[aria-pressed=true] { background:var(--main); border-color:var(--main); color:#fff; font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(var(--n), minmax(0,1fr)); gap:4px; margin-bottom:8px; } .dow { text-align:center; font-size:14px; color:var(--soft); }
+  .cell { display:flex; flex-direction:column; align-items:center; gap:2px; min-height:68px; padding:5px 2px; border-color:transparent; } .cell b { font-size:16px; line-height:1.3; font-weight:600; } .cell.past b { color:var(--soft); font-weight:400; } .cell.out { opacity:.5; background:none; } .cell.now b { background:var(--main); color:#fff; border-radius:12px; min-width:30px; padding:0 6px; }
+  .cell[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--main); } .cell small { max-width:100%; padding:0 2px; font-size:12px; line-height:1.3; color:var(--soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .marks { display:flex; gap:3px; min-height:19px; } .marks i { font-style:normal; font-size:13px; font-weight:600; line-height:19px; min-width:19px; padding:0 5px; border-radius:10px; text-align:center; } .marks .c1 { color:#fff; } .marks .c2 { color:var(--ink); }
+  #iMore { display:none; }
   .topic { width:100%; min-height:36px; padding:4px 8px; margin-bottom:8px; background:var(--bg); border-color:transparent; text-align:right; font-weight:600; overflow-wrap:anywhere; } .topic.none { font-weight:400; color:var(--soft); }
   .who { display:block; width:100%; text-align:right; padding:7px 9px; margin-bottom:6px; min-height:0; border-inline-start:5px solid var(--line); overflow-wrap:anywhere; } .who b { display:block; font-weight:600; } .who small { display:block; color:var(--soft); font-size:14px; line-height:1.35; }
   .s-yes { border-inline-start-color:var(--main); } .s-todo, .s-wait { border-inline-start-color:var(--todo-l); } .s-gone { border-inline-start-color:#98a59d !important; } .s-no { border-inline-start-color:#98a59d; } .s-no b { text-decoration:line-through; color:var(--soft); }
@@ -64,6 +70,10 @@
   @media (max-width:760px) {
     .days, .days.six, .days.seven { grid-template-columns:1fr; } .add { width:auto; padding:4px 14px; } .filters { grid-template-columns:1fr 1fr; } .filters .w { grid-column:1 / -1; } .an { grid-template-columns:1fr; } .tiles { grid-template-columns:repeat(3,1fr); gap:6px; } .tile { padding:8px 10px; } .tile b { font-size:22px; }
     .fold .past { display:none; } .unfold { display:block; }
+    .cell { min-height:56px; gap:0; padding-top:3px; } .grid { gap:3px; }
+    .filters .more { display:none; } .filters.all .more { display:block; } #iMore { display:block; align-self:end; }
+    #iStatus, #pSubj { flex-wrap:nowrap; overflow-x:auto; margin-inline:-16px; padding:2px 16px 6px; scrollbar-width:none; } #iStatus button, #pSubj button { flex:none; }
+    .bar p { flex-basis:100%; } #viewCal .bar .main { margin-inline-start:auto; } .wrap { padding-top:12px; }
     h1 { font-size:20px; } .tabs button { font-size:15px; }
   }
 </style>
@@ -82,16 +92,18 @@
     </div>
     <div id="viewCal" role="tabpanel" aria-labelledby="tabCal">
       <div class="head"><button id="wPrev" class="arrow" aria-label="השבוע הקודם">‹</button><h2 id="wTitle"></h2><button id="wNext" class="arrow" aria-label="השבוע הבא">›</button></div>
-      <div class="bar"><p id="wSum" role="status"></p><button id="wNow">השבוע</button><button class="main" id="wAdd">זימון חדש</button></div>
+      <div class="bar"><p id="wSum" role="status"></p><div class="seg" role="group" aria-label="תצוגת היומן"><button id="mMonth">חודש</button><button id="mWeek">שבוע</button></div><button id="wNow">השבוע</button><button class="main" id="wAdd">זימון חדש</button></div>
       <div id="days"></div>
+      <div id="month" hidden></div>
     </div>
     <div id="viewInv" role="tabpanel" aria-labelledby="tabInv" hidden>
       <div class="card">
-        <div class="filters">
+        <div class="filters" id="iFilters">
           <label class="w">חיפוש<input type="search" id="iFind" placeholder="שם, מקצוע או הערה"></label>
           <label>מתי<select id="iWhen"><option value="next">מהיום</option><option value="past">שעברו</option><option value="all">הכול</option></select></label>
-          <label>מזמן<select id="iBy"></select></label>
-          <label>סוג<select id="iType"></select></label>
+          <button id="iMore" aria-expanded="false" aria-controls="iFilters">עוד סינון</button>
+          <label class="more">מזמן<select id="iBy"></select></label>
+          <label class="more">סוג<select id="iType"></select></label>
         </div>
         <div class="chips" id="iStatus"></div>
       </div>
@@ -115,9 +127,9 @@
 </div>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div id="msg" role="status" popover="manual"></div>
-<script src="config.js?v=16"></script>
-<script src="auth.js?v=16"></script>
-<script src="external.js?v=16"></script>
+<script src="config.js?v=17"></script>
+<script src="auth.js?v=17"></script>
+<script src="external.js?v=17"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 </body>
 </html>

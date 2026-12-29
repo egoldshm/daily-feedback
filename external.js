@@ -5,6 +5,8 @@
   var S = null, busy = false, loadedAt = 0, msgTimer, week = null, tab = 'Cal', sel = {}, changed = false;
   var OPEN = 'לא זומן', WAIT = 'בהמתנה', YES = 'זומן', NO = 'בוטל';
   var STAT = {}; STAT[OPEN] = ['לזמן', 'todo']; STAT[WAIT] = ['בהמתנה', 'wait']; STAT[YES] = ['זומן', 'yes']; STAT[NO] = ['בוטל', 'no'];
+  var phone = window.matchMedia('(max-width:760px)'), mode = phone.matches ? 'month' : 'week', day = null; // בטלפון נפתח חודש, במחשב שבוע
+  var MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   var F = { status: '', subj: '', ana: 'all' }, NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 
   function el(id) { return document.getElementById(id); }
@@ -37,7 +39,7 @@
     back: function () { if (S) { el('app').hidden = false; el('links').hidden = false; } else el('loading').hidden = false; },
   });
 
-  function apply(s) { S = s; loadedAt = Date.now(); if (!week) week = sunday(dow(s.today) > 4 ? shift(s.today, 7) : s.today); sel = {}; render(); }
+  function apply(s) { S = s; loadedAt = Date.now(); if (!day) at(dow(s.today) > 4 ? shift(sunday(s.today), 7) : s.today); sel = {}; render(); }
   function load(quiet) { auth.call('getExternal', [], function (s) { apply(s); if (quiet === false) say('עודכן מהגיליון'); }, quiet === true ? function () {} : fail); }
 
   /** שמירה לגיליון. החלון נשאר פתוח עד שהשמירה הצליחה, כדי שלא יאבד מה שהוקלד. */
@@ -74,15 +76,50 @@
   }
 
   // ---------- יומן ----------
+  function at(d) { day = d; week = sunday(d); }
+  function pad(s) { return s.slice(0, 7); }
+  function step(n) { // חץ: שבוע או חודש. בחודש הנוכחי נבחר היום, ובאחרים היום הראשון שיש בו מישהו
+    if (mode === 'week') { at(shift(week, 7 * n)); drawCal(); return; }
+    var x = parse(pad(day) + '-01'); x.setUTCMonth(x.getUTCMonth() + n); var m = x.toISOString().slice(0, 7), first = S.invites.filter(function (i) { return pad(i.date) === m && i.status !== NO; }).sort(byDate)[0];
+    at(m === pad(S.today) ? S.today : first ? first.date : m + '-01'); drawCal();
+  }
   function drawCal() {
+    ['week', 'month'].forEach(function (m) { el(m === 'week' ? 'mWeek' : 'mMonth').setAttribute('aria-pressed', String(mode === m)); });
+    el('days').hidden = mode !== 'week'; el('month').hidden = mode !== 'month'; el('wAdd').hidden = mode === 'month' && phone.matches; // בחודש יש כפתור ביום שנבחר
+    if (mode === 'month') drawMonth(); else drawWeek();
+  }
+  function summary(list, none) {
+    var yes = count(list, YES), todo = list.filter(function (i) { return open_(i) && i.date >= S.today; }), sum = el('wSum');
+    sum.textContent = !list.length ? none : many(yes, 'זימון אחד יצא', 'זימונים יצאו') + (todo.length ? '. ' : '.'); sum.className = '';
+    if (todo.length) { sum.className = 'need'; put(sum, node('b', many(todo.length, 'זימון אחד עוד לא סגור', 'עוד לא סגורים') + '.'), btn('לטיפול', function () { F.status = 'open'; el('iWhen').value = 'next'; go('Inv'); drawInv(); }, 'link')); }
+  }
+  function drawMonth(focus) {
+    var m = pad(day), list = S.invites.filter(function (i) { return pad(i.date) === m; }), box = el('month'), grid = node('div', null, 'grid'), d, x = parse(m + '-01'), end;
+    x.setUTCMonth(x.getUTCMonth() + 1); end = shift(x.toISOString().slice(0, 10), -1);
+    var from = sunday(m + '-01'), last = shift(sunday(end), 6), full = S.invites.some(function (i) { return i.date >= from && i.date <= last && dow(i.date) > 4; }) || dow(day) > 4;
+    el('wTitle').textContent = MONTHS[+m.slice(5) - 1] + ' ' + m.slice(0, 4); el('wNow').textContent = 'היום'; el('wNow').hidden = day === S.today;
+    el('wPrev').setAttribute('aria-label', 'החודש הקודם'); el('wNext').setAttribute('aria-label', 'החודש הבא');
+    summary(list, 'אין זימונים בחודש הזה.');
+    if (!full && dow(m + '-01') > 4) from = shift(from, 7); // שבוע שכולו מהחודש הקודם
+    box.textContent = ''; grid.style.setProperty('--n', full ? 7 : 5); NAMES.slice(0, full ? 7 : 5).forEach(function (n) { grid.appendChild(node('span', n, 'dow')); });
+    for (d = from; d <= end || dow(d) !== 0; d = shift(d, 1)) if (full || dow(d) < 5) grid.appendChild(cell(d, m));
+    put(box, grid, put(node('div', null, 'legend'), put(node('span'), node('i', null, 'c1'), document.createTextNode('זומנו')), put(node('span'), node('i', null, 'c2'), document.createTextNode('עוד לא סגורים'))), dayCard(day, S.invites));
+    if (focus) { var on = grid.querySelector('[aria-pressed=true]'); if (on) on.focus({ preventScroll: true }); var c = box.lastChild.getBoundingClientRect(), hidden = Math.min(c.bottom + 12 - innerHeight, c.top - 12); if (hidden > 0) window.scrollBy({ top: hidden, behavior: 'smooth' }); }
+  }
+  function cell(d, m) {
+    var mine = S.invites.filter(function (i) { return i.date === d; }), yes = count(mine, YES), todo = mine.filter(function (i) { return open_(i) && !gone(i); }).length, t = topic(d), text = t && t.text;
+    var b = btn(null, function () { at(d); drawMonth(true); }, 'cell' + (pad(d) !== m ? ' out' : '') + (d < S.today ? ' past' : '') + (d === S.today ? ' now' : '')), marks = node('span', null, 'marks');
+    if (yes) marks.appendChild(node('i', yes, 'c1')); if (todo) marks.appendChild(node('i', todo, 'c2'));
+    b.setAttribute('aria-pressed', String(d === day)); b.setAttribute('aria-label', 'יום ' + NAMES[dow(d)] + ' ' + dm(d) + (text ? ', ' + text : '') + (yes ? ', זומנו ' + yes : '') + (todo ? ', עוד לא סגורים ' + todo : '') + (!yes && !todo ? ', אף אחד' : ''));
+    var small = node('small', text || ''); small.dir = 'auto'; return put(b, node('b', String(+d.slice(8))), marks, small);
+  }
+  function drawWeek() {
     var end = shift(week, 6), list = S.invites.filter(function (i) { return i.date >= week && i.date <= end; }), box = el('days'), n = 5, d;
     for (d = 6; d > 4; d--) if (list.some(function (i) { return i.date === shift(week, d); })) { n = d + 1; break; }
     var now = sunday(S.today);
     el('wTitle').textContent = (week === now ? 'השבוע, ' : week === shift(now, 7) ? 'שבוע הבא, ' : '') + dm(week) + ' עד ' + dm(shift(week, n - 1));
-    el('wNow').hidden = week === now;
-    var yes = list.filter(function (i) { return i.status === YES; }).length, todo = list.filter(function (i) { return open_(i) && i.date >= S.today; }), sum = el('wSum');
-    sum.textContent = !list.length ? 'אין זימונים בשבוע הזה.' : many(yes, 'זימון אחד יצא', 'זימונים יצאו') + (todo.length ? '. ' : '.'); sum.className = '';
-    if (todo.length) { sum.className = 'need'; put(sum, node('b', many(todo.length, 'זימון אחד עוד לא סגור', 'עוד לא סגורים') + '.'), btn('לטיפול', function () { F.status = 'open'; el('iWhen').value = 'next'; go('Inv'); drawInv(); }, 'link')); }
+    el('wNow').textContent = 'השבוע'; el('wNow').hidden = week === now; el('wPrev').setAttribute('aria-label', 'השבוע הקודם'); el('wNext').setAttribute('aria-label', 'השבוע הבא');
+    summary(list, 'אין זימונים בשבוע הזה.');
     box.textContent = ''; box.className = 'days' + (n === 6 ? ' six' : n === 7 ? ' seven' : '');
     for (d = 0; d < n; d++) box.appendChild(dayCard(shift(week, d), list));
     pastButton(box);
@@ -154,7 +191,7 @@
   function inviteForm(i, preset) {
     var x = i || Object.assign({ name: '', phone: '', by: '', type: S.types[0] || '', status: OPEN, subject: '', notes: '', date: S.today }, preset || {}), P;
     var f = form(i ? 'זימון של ' + i.name : 'זימון חדש', function (v, b) {
-      var show = function (d) { if (d) { week = sunday(d); drawCal(); } };
+      var show = function (d) { if (d) { at(d); drawCal(); } };
       if (i) { delete v.to; var c = diff(v, i); if (!Object.keys(c).length) { shut(); return; } save('saveInvite', [ref(i), c], function () { shut(); show(c.date); say('הזימון נשמר'); }, b); return; }
       var to = v.to || v.date, days = [], d; delete v.to;
       if (!v.date) { say('חסר תאריך', true); return; }
@@ -312,7 +349,7 @@
     if (F.ana !== 'past') {
       var gap = [], d, end = shift(sunday(S.today), 20); for (d = S.today; d <= end; d = shift(d, 1)) if (dow(d) < 5 && !S.invites.some(function (i) { return i.date === d && i.status === YES; })) gap.push(d);
       var c = card('ימים קרובים בלי אף אחד שזומן', true); c.appendChild(node('p', gap.length ? 'עד ' + dm(end) + ', ראשון עד חמישי. לחיצה פותחת את השבוע ביומן.' : 'בכל הימים עד ' + dm(end) + ' יש מישהו שזומן.', 'hint'));
-      var ch = node('div', null, 'chips'); gap.forEach(function (x) { var n = S.invites.filter(function (i) { return i.date === x && open_(i); }).length, t = topic(x); ch.appendChild(btn(NAMES[dow(x)] + ' ' + dm(x) + (t && t.text ? ', ' + t.text : '') + (n ? ' (' + n + ' לא סגורים)' : ''), function () { week = sunday(x); drawCal(); go('Cal'); })); }); c.appendChild(ch);
+      var ch = node('div', null, 'chips'); gap.forEach(function (x) { var n = S.invites.filter(function (i) { return i.date === x && open_(i); }).length, t = topic(x); ch.appendChild(btn(NAMES[dow(x)] + ' ' + dm(x) + (t && t.text ? ', ' + t.text : '') + (n ? ' (' + n + ' לא סגורים)' : ''), function () { at(x); drawCal(); go('Cal'); })); }); c.appendChild(ch);
     }
     bars('עומס לפי שבוע', function (i) { return sunday(i.date); }, function (a, b) { return a < b ? -1 : 1; }, true);
     bars('ימים לכל אדם', who); bars('לפי מזמן', function (i) { return i.by; }); bars('לפי מקצוע', function (i) { return i.subject; }, null, false, 'רק מה שנרשם בעמודת "מקצוע" של הזימון.'); bars('לפי סוג', function (i) { return i.type; });
@@ -327,8 +364,15 @@
     el('tab' + v).onclick = function () { go(v); };
     el('tab' + v).onkeydown = function (e) { var d = e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowRight' ? -1 : 0; if (!d) return; e.preventDefault(); var n = VIEWS[(i + d + 4) % 4]; go(n); el('tab' + n).focus(); };
   });
-  el('wPrev').onclick = function () { week = shift(week, -7); drawCal(); }; el('wNext').onclick = function () { week = shift(week, 7); drawCal(); }; el('wNow').onclick = function () { week = sunday(S.today); drawCal(); };
-  el('wAdd').onclick = function () { inviteForm(null, { date: week > S.today ? week : S.today }); }; el('iAdd').onclick = function () { inviteForm(null); }; el('pAdd').onclick = function () { personForm(null); };
+  el('wPrev').onclick = function () { step(-1); }; el('wNext').onclick = function () { step(1); }; el('wNow').onclick = function () { at(S.today); drawCal(); };
+  [['mWeek', 'week'], ['mMonth', 'month']].forEach(function (x) { el(x[0]).onclick = function () { mode = x[1]; drawCal(); }; });
+  (function () { // החלקה הצידה בטלפון, כמו ביומן רגיל. מימין לשמאל: משמאל ימינה מתקדמים
+    var x0 = null, y0 = 0, area = el('viewCal');
+    area.addEventListener('touchstart', function (e) { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, { passive: true });
+    area.addEventListener('touchend', function (e) { if (x0 === null) return; var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx > 0 ? 1 : -1); }, { passive: true });
+  })();
+  el('iMore').onclick = function () { var on = el('iFilters').classList.toggle('all'); this.setAttribute('aria-expanded', String(on)); this.textContent = on ? 'פחות סינון' : 'עוד סינון'; };
+  el('wAdd').onclick = function () { inviteForm(null, { date: mode === 'month' ? day : week > S.today ? week : S.today }); }; el('iAdd').onclick = function () { inviteForm(null); }; el('pAdd').onclick = function () { personForm(null); };
   ['iFind', 'iWhen', 'iBy', 'iType'].forEach(function (id) { el(id).oninput = drawInv; }); el('pFind').oninput = drawPeo;
   el('dlg').addEventListener('cancel', function (e) { if (!leave()) e.preventDefault(); else changed = false; });
   window.addEventListener('beforeunload', function (e) { if (changed) e.preventDefault(); });
