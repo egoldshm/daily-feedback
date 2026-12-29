@@ -47,7 +47,10 @@
   dialog { border:0; border-radius:12px; padding:0; width:min(560px, calc(100vw - 24px)); max-height:calc(100dvh - 24px); color:inherit; } dialog::backdrop { background:#0f1f17a0; }
   .dlg { padding:18px 16px 0; } .dlg .head h2 { text-align:right; font-size:20px; overflow-wrap:anywhere; } .unfold { display:none; } .f { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; } .f .w { grid-column:1 / -1; } .f p { margin:0; }
   .foot { position:sticky; bottom:0; background:var(--panel); border-top:1px solid var(--line); margin:16px -16px 0; padding:10px 16px calc(12px + env(safe-area-inset-bottom)); display:flex; gap:8px; flex-wrap:wrap; } .foot .del { margin-inline-start:auto; }
-  .info { background:var(--bg); border-radius:8px; padding:8px 12px; font-size:15px; overflow-wrap:anywhere; white-space:pre-wrap; }
+  .info { background:var(--bg); border-radius:8px; padding:10px 12px; font-size:15px; overflow-wrap:anywhere; } .info p { white-space:pre-wrap; margin:6px 0 0; } .info .avail { padding:0; margin:0; border:0; } .info .line { padding:5px 0; }
+  .avail { background:var(--bg); border-inline-start:5px solid var(--main); border-radius:8px; padding:10px 12px; margin-top:12px; overflow-wrap:anywhere; } .avail > div + div { margin-top:4px; }
+  .inv { border:1px solid var(--line); border-inline-start-width:5px; border-radius:8px; padding:8px 12px; margin-bottom:8px; } .inv.s-yes { border-inline-start-color:var(--main); } .inv.s-todo, .inv.s-wait { border-inline-start-color:var(--todo-l); } .inv-top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:4px; } .inv-top select { width:auto; min-height:38px; padding:4px 8px; } .inv dl > div { display:flex; gap:6px; font-size:15px; } .inv dt { margin:0; flex:none; font-size:15px; } .inv dd { min-width:0; }
+  details summary { cursor:pointer; padding:8px 0; font-weight:600; }
   dl { margin:0; } dt { color:var(--soft); font-size:14px; margin-top:10px; } dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
   .contact { display:flex; gap:8px; margin:10px 0 0; flex-wrap:wrap; } .contact a { border:1px solid var(--line); border-radius:8px; padding:8px 14px; text-decoration:none; font-weight:600; }
   .line { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); } .line span:first-child { min-width:0; overflow-wrap:anywhere; }
@@ -112,9 +115,9 @@
 </div>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div id="msg" role="status" popover="manual"></div>
-<script src="config.js?v=15"></script>
-<script src="auth.js?v=15"></script>
-<script src="external.js?v=15"></script>
+<script src="config.js?v=16"></script>
+<script src="auth.js?v=16"></script>
+<script src="external.js?v=16"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 </body>
 </html>

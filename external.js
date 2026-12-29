@@ -166,7 +166,7 @@
       save('addInvites', [days.map(function (q) { return Object.assign({}, v, { date: q }); })], function () { shut(); show(days[0]); say(many(days.length, 'הזימון נוסף', 'זימונים נוספו')); }, b);
     });
     var name = f.text('name', 'שם', x.name, i ? '' : 'w', 200, S.people.map(function (p) { return p.name; })), info = node('div', null, 'info w'); name.required = true;
-    if (!i) f.box.appendChild(info);
+    f.box.appendChild(info);
     f.text('phone', 'טלפון', has(x.phone), '', 200, null, 'tel');
     f.text('date', i ? 'תאריך' : 'מתאריך', x.date, '', 0, null, 'date'); if (!i) { f.text('to', 'עד תאריך (לא חובה)', '', '', 0, null, 'date'); }
     f.pick('status', 'סטטוס', statuses(x.status).map(function (s) { return [s, STAT[s] ? STAT[s][0] : s]; }), x.status);
@@ -175,8 +175,10 @@
     f.area('notes', 'הערות', x.notes); if (i) f.area('how', 'איך היה', x.how);
     if (!i) f.note('בטווח ימים נוצר זימון לכל יום, ראשון עד חמישי.');
     var look = function (first) {
-      P = S.people.filter(function (p) { return p.name === name.value.trim(); })[0] || null; info.hidden = !P; if (!P) return;
-      info.textContent = [has(P.when) && 'זמינות: ' + P.when, has(P.subjects) && 'מקצועות: ' + P.subjects, has(P.about)].filter(Boolean).join('\n') || 'אין עליו פרטים נוספים ברשימה.';
+      P = S.people.filter(function (p) { return p.name === name.value.trim(); })[0] || (i && name.value.trim() === i.name ? personOf(i) : null); info.hidden = !P; if (!P) return;
+      var others = invitesOf(P).filter(function (o) { return o !== i && o.date >= S.today; }), more = [has(P.subjects) && 'מקצועות: ' + P.subjects, has(P.about)].filter(Boolean).join('\n');
+      info.textContent = ''; info.appendChild(availability(P, others)); if (more) info.appendChild(node('p', more));
+      if (others.length) { var dt = node('details'); dt.appendChild(node('summary', (i ? 'שאר הזימונים שלו' : 'הזימונים הנוכחיים שלו') + ' (' + others.length + ')')); others.forEach(function (o) { put(dt, put(node('div', null, 'line'), node('span', [dayName(o), o.subject, o.by && 'מזמן: ' + o.by, o.notes].filter(Boolean).join(' · ')), tagOf(o))); }); info.appendChild(dt); }
       if (first !== true) f.get('phone').value = has(P.phone);
     };
     name.oninput = look; look(true); if (preset && preset.name) look();
@@ -215,12 +217,41 @@
       box.appendChild(b);
     });
   }
+  function count(list, status) { return list.filter(function (i) { return i.status === status; }).length; }
+  function dayName(i) { return i.date ? 'יום ' + NAMES[dow(i.date)] + ' ' + dm(i.date) : 'בלי תאריך'; }
+  /** מתי הוא יכול, ומתי הוא כבר תפוס. */
+  function availability(p, list) {
+    var b = node('div', null, 'avail'), next = list.filter(function (i) { return i.date >= S.today && i.status !== NO; });
+    var part = function (status, text) { var l = next.filter(status); if (l.length) put(b, put(node('div'), node('b', text + ' '), document.createTextNode(l.map(function (i) { return NAMES[dow(i.date)] + ' ' + dm(i.date); }).join(', ')))); };
+    put(b, put(node('div'), node('b', 'זמינות: '), document.createTextNode(has(p.when) || 'לא רשומה')));
+    part(function (i) { return i.status === YES; }, 'זומן ל:'); part(open_, 'עוד לא סגור:');
+    return b;
+  }
+  /** זימון מלא בכרטיס, עם שינוי סטטוס במקום. */
+  function inviteRow(i, p) {
+    var r = node('div', null, 'inv s-' + stat(i)[1]), s = node('select'), t = i.date && topic(i.date), dl = node('dl');
+    statuses(i.status).forEach(function (x) { s.appendChild(new Option(STAT[x] ? STAT[x][0] : x || 'בלי סטטוס', x)); }); s.value = i.status; s.setAttribute('aria-label', 'סטטוס, ' + dayName(i));
+    s.onchange = function () { save('setInviteStatus', [[ref(i)], s.value], function () { again(p); say(dayName(i) + ': ' + s.selectedOptions[0].textContent); }, null, function () { s.value = i.status; }); };
+    [['נושא היום', t && t.text], ['מקצוע', i.subject], ['מזמן', i.by || 'לא נבחר'], ['סוג', i.type], ['הערות', i.notes], ['איך היה', i.how]].forEach(function (x) { if (x[1]) put(dl, put(node('div'), node('dt', x[0] + ':'), node('dd', x[1]))); });
+    return put(r, put(node('div', null, 'inv-top'), node('b', dayName(i)), s), dl, btn('עריכת הזימון', function () { inviteForm(i); }, 'link'));
+  }
+  function again(p) { // אחרי שמירה הכרטיס נבנה מחדש מהנתונים העדכניים
+    var q = S.people.filter(function (o) { return o.was.join('|') === p.was.join('|'); })[0], open = el('dlgBody').querySelector('details[open]'), y = el('dlg').scrollTop;
+    if (!q) { shut(); return; } personCard(q); if (open) { var d = el('dlgBody').querySelector('details'); if (d) d.open = true; } el('dlg').scrollTop = y;
+  }
   function personCard(p) {
     var D = sheet(p.name), d = digits(p.phone), dl = node('dl'), list = invitesOf(p);
     if (d.length >= 9) { var c = node('div', null, 'contact'), tel = node('a', 'חיוג ' + p.phone), wa = node('a', 'WhatsApp'); tel.href = 'tel:' + d; wa.href = 'https://wa.me/972' + d.replace(/^0/, ''); wa.target = '_blank'; wa.rel = 'noopener noreferrer'; D.appendChild(put(c, tel, wa)); }
-    [['מקצועות', p.subjects], ['זמינות', p.when], ['בן/בת', p.gender], ['רקע והערות', p.about], ['טלפון', d.length >= 9 ? '' : p.phone]].forEach(function (x) { if (has(x[1])) put(dl, node('dt', x[0]), node('dd', x[1])); });
-    put(D, dl, node('h3', list.length ? 'זימונים (' + list.length + ')' : 'עוד לא זומן'));
-    list.slice().reverse().forEach(function (i) { var b = btn(i.date ? NAMES[dow(i.date)] + ' ' + dm(i.date) : 'בלי תאריך', function () { inviteForm(i); }, 'link'); D.appendChild(put(node('div', null, 'line'), put(node('span'), b, node('span', [i.subject, i.notes, i.how].filter(String).map(function (s) { return ' · ' + s; }).join(''))), tagOf(i))); });
+    D.appendChild(availability(p, list));
+    var now = list.filter(function (i) { return !i.date || i.date >= S.today; }), old = list.filter(function (i) { return i.date && i.date < S.today; }).reverse();
+    put(D, node('h3', 'זימונים נוכחיים' + (now.length ? ' (' + now.length + ')' : '')));
+    if (!now.length) D.appendChild(node('p', 'אין לו זימונים מהיום והלאה.', 'hint'));
+    now.forEach(function (i) { D.appendChild(inviteRow(i, p)); });
+    if (old.length) {
+      var o = node('details'); put(o, node('summary', 'זימונים שעברו (' + old.length + ', ' + count(old, YES) + ' זומנו)')); old.forEach(function (i) { o.appendChild(inviteRow(i, p)); }); D.appendChild(o);
+    }
+    [['מקצועות', p.subjects], ['רקע והערות', p.about], ['בן/בת', p.gender], ['טלפון', d.length >= 9 ? '' : p.phone]].forEach(function (x) { if (has(x[1])) put(dl, node('dt', x[0]), node('dd', x[1])); });
+    if (dl.children.length) put(D, node('h3', 'פרטים'), dl);
     D.appendChild(put(node('div', null, 'foot'), btn('זימון', function () { var l = list[list.length - 1] || {}; inviteForm(null, { name: p.name, type: l.type || S.types[0] || '', by: l.by || '' }); }, 'main'), btn('עריכה', function () { personForm(p); }), btn('סגירה', shut),
       btn('מחיקה', function () { if (confirm('למחוק את ' + p.name + ' מרשימת אנשי החוץ?' + (list.length ? ' הזימונים שלו יישארו.' : ''))) remove('Person', p, this); }, 'del')));
     showDlg();
