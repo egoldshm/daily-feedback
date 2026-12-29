@@ -15,65 +15,11 @@
   function say(text, bad) { var m = el('msg'); m.textContent = text; m.className = bad ? 'bad' : ''; m.style.display = 'block'; clearTimeout(msgTimer); msgTimer = setTimeout(function () { m.style.display = 'none'; }, bad ? 9000 : 3500); }
   function fail(e) { el('loading').hidden = true; say(e.message || String(e), true); }
 
-  // אחרי הכניסה עם Google השרת נותן למכשיר מפתח, וזה הדבר היחיד שנשמר בדפדפן. שמות ומשובים לא נשמרים
-  var KEEP = 'daily-feedback-session', session = '';
-  try { session = localStorage.getItem(KEEP) || ''; } catch (e) {}
-  function keep(id) { session = id; try { if (id) localStorage.setItem(KEEP, id); else localStorage.removeItem(KEEP); } catch (e) {} }
-  function send(body) { return fetch(SETTINGS.API_URL, { method: 'POST', body: JSON.stringify(body), credentials: 'omit' }); }
-
-  var token = '', email = '', retry = null, buttonReady = false;
-
-  function call(fn, args, ok, bad) {
-    bad = bad || fail;
-    if (!token && !session) { showLogin(function () { call(fn, args, ok, bad); }); return; }
-    // טקסט רגיל, כדי שהדפדפן לא ישלח בקשה מקדימה ש-Apps Script לא יודע לענות עליה
-    var used = session;
-    send(used ? { session: used, device: navigator.userAgent, fn: fn, args: args } : { token: token, keep: true, device: navigator.userAgent, fn: fn, args: args })
-      .then(function (r) { if (!r.ok) throw new Error('השרת לא זמין כרגע (' + r.status + ')'); return r.json(); })
-      .then(function (r) {
-        if (r.session) { keep(r.session); token = ''; }
-        if (r.login && used) { if (session === used) keep(''); call(fn, args, ok, bad); } // המפתח פג או בוטל: כניסה מחדש, והפעולה ממשיכה
-        else if (r.login) { var who = email; token = ''; showLogin(function () { call(fn, args, ok, bad); }, who); }
-        else if (r.error) bad(new Error(r.error));
-        else ok(r.data);
-      })
-      .catch(function (e) { bad(e instanceof TypeError ? new Error('אין חיבור לשרת. כדאי לבדוק את האינטרנט ולנסות שוב') : e); });
-  }
-
-  // מה שנכתב בדף נשמר, והפעולה שנקטעה ממשיכה לבד אחרי ההתחברות
-  function showLogin(next, refused) {
-    retry = next;
-    ['loading', 'app', 'install', 'update', 'links'].forEach(function (id) { el(id).hidden = true; });
-    el('login').hidden = false;
-    el('loginText').textContent = refused ? 'החשבון ' + refused + ' לא מורשה, או שההתחברות פגה. אפשר לנסות שוב או לבחור חשבון אחר.' : 'כאן צוות הקורס מזין את הלו"ז היומי ורואה את המשובים של החניכים. נכנסים עם חשבון Google שאושר.';
-    showButton(!refused);
-  }
-
-  function showButton(auto) {
-    if (!SETTINGS.CLIENT_ID) { el('loginText').textContent = 'האתר עוד לא מחובר ל-Google.'; return; }
-    if (!window.google || !google.accounts) { setTimeout(function () { showButton(auto); }, 200); return; }
-    if (!buttonReady) {
-      buttonReady = true;
-      google.accounts.id.initialize({ client_id: SETTINGS.CLIENT_ID, callback: signedIn, auto_select: true });
-      google.accounts.id.renderButton(el('googleButton'), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'he' });
-    }
-    if (auto) google.accounts.id.prompt();
-  }
-
-  function signedIn(r) {
-    token = r.credential;
-    try { email = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch (e) { email = ''; }
-    el('login').hidden = true;
-    if (S) { el('app').hidden = !S.ready; el('links').hidden = !S.ready; } else el('loading').hidden = false;
-    var next = retry; retry = null;
-    if (next) next(); else start();
-  }
-
-  function signOut() {
-    if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
-    var old = session, done = function () { location.reload(); }; keep('');
-    if (old) send({ session: old, fn: 'logout' }).then(done, done); else done();
-  }
+  var auth = Auth({
+    el: el, fail: fail, hide: ['loading', 'app', 'install', 'update', 'links'],
+    text: 'כאן צוות הקורס מזין את הלו"ז היומי ורואה את המשובים של החניכים. נכנסים עם חשבון Google שאושר.',
+    back: function () { if (S) { el('app').hidden = !S.ready; el('links').hidden = !S.ready; } else el('loading').hidden = false; },
+  }), call = auth.call;
 
   /** פעולה שמשנה משהו בשרת. העריכה ננעלת עד לתשובה, כדי שלא יאבד מה שמקלידים בינתיים. */
   function run(button, fn) {
@@ -103,9 +49,9 @@
     if (!S.ready) return;
     el('settings').hidden = !S.owner; el('security').hidden = !S.owner;
     if (!sel) sel = S.today;
-    var L = el('links'); L.textContent = '';
+    var L = el('links'); L.textContent = ''; var ext = node('a', 'אנשי חוץ'); ext.href = 'external.html'; L.appendChild(ext);
     [['פתיחת הטופס', S.links.form], ['גיליון הנתונים', S.links.sheet]].forEach(function (x) { if (!x[1]) return; var a = node('a', x[0]); a.href = x[1]; a.target = '_blank'; a.rel = 'noopener'; L.appendChild(a); });
-    var out = node('a', 'יציאה'); out.href = '#'; out.title = email; out.onclick = function (e) { e.preventDefault(); signOut(); }; L.appendChild(out);
+    var out = node('a', 'יציאה'); out.href = '#'; out.title = auth.email(); out.onclick = function (e) { e.preventDefault(); auth.signOut(); }; L.appendChild(out);
     renderLive(); renderHow();
     if (S.owner) el('mailInfo').textContent = 'סיכום נשלח אל ' + S.recipients.join(', ') + (S.whenComplete ? ' ברגע שכולם ענו' : '') +
       (S.morningHour != null ? (S.whenComplete ? ', ובכל מקרה' : '') + ' למחרת ב-' + S.morningHour + ':00' : '') + '. הנמענים, השעות והנוסחים מוגדרים בקובץ Config בקוד.' + (S.siteUsers.length ? ' לאתר יכולים להיכנס גם: ' + S.siteUsers.join(', ') + '.' : '');
@@ -391,7 +337,7 @@
   el('doApply').onclick = function () { run(this, 'setup'); };
   window.addEventListener('beforeunload', function (e) { if (dirty || formDirty || settingsDirty) e.preventDefault(); });
   document.addEventListener('visibilitychange', function () { // חזרה לדף אחרי זמן מה: המצב מתעדכן בשקט, בלי לגעת במה שלא נשמר
-    if (document.visibilityState === 'visible' && S && S.ready && (token || session) && !busy && !el('app').hidden && !el('viewPlan').hidden && Date.now() - loadedAt > 5 * 60000) refresh(true);
+    if (document.visibilityState === 'visible' && S && S.ready && auth.active() && !busy && !el('app').hidden && !el('viewPlan').hidden && Date.now() - loadedAt > 5 * 60000) refresh(true);
   });
   // ---------- אבטחה, לבעל המערכת בלבד ----------
   function when(t) { return t ? parse(t.slice(0, 10)).getUTCDate() + '/' + (parse(t.slice(0, 10)).getUTCMonth() + 1) + (t.length > 10 ? ' בשעה ' + t.slice(11, 16) : '') : ''; }

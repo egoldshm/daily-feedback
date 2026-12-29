@@ -1,0 +1,66 @@
+/* הכניסה המשותפת לשני הדפים: משוב יומי ואנשי חוץ. נכנסים פעם אחת, ושני הדפים מחוברים. */
+function Auth(H) {
+  'use strict';
+  var el = H.el;
+  // אחרי הכניסה עם Google השרת נותן למכשיר מפתח, וזה הדבר היחיד שנשמר בדפדפן. שמות, טלפונים ומשובים לא נשמרים
+  var KEEP = 'daily-feedback-session', session = '';
+  try { session = localStorage.getItem(KEEP) || ''; } catch (e) {}
+  function keep(id) { session = id; try { if (id) localStorage.setItem(KEEP, id); else localStorage.removeItem(KEEP); } catch (e) {} }
+  function send(body) { return fetch(SETTINGS.API_URL, { method: 'POST', body: JSON.stringify(body), credentials: 'omit' }); }
+
+  var token = '', email = '', retry = null, buttonReady = false;
+
+  function call(fn, args, ok, bad) {
+    bad = bad || H.fail;
+    if (!token && !session) { showLogin(function () { call(fn, args, ok, bad); }); return; }
+    // טקסט רגיל, כדי שהדפדפן לא ישלח בקשה מקדימה ש-Apps Script לא יודע לענות עליה
+    var used = session;
+    send(used ? { session: used, device: navigator.userAgent, fn: fn, args: args } : { token: token, keep: true, device: navigator.userAgent, fn: fn, args: args })
+      .then(function (r) { if (!r.ok) throw new Error('השרת לא זמין כרגע (' + r.status + ')'); return r.json(); })
+      .then(function (r) {
+        if (r.session) { keep(r.session); token = ''; }
+        if (r.login && used) { if (session === used) keep(''); call(fn, args, ok, bad); } // המפתח פג או בוטל: כניסה מחדש, והפעולה ממשיכה
+        else if (r.login) { var who = email; token = ''; showLogin(function () { call(fn, args, ok, bad); }, who); }
+        else if (r.error) bad(new Error(r.error));
+        else ok(r.data);
+      })
+      .catch(function (e) { bad(e instanceof TypeError ? new Error('אין חיבור לשרת. כדאי לבדוק את האינטרנט ולנסות שוב') : e); });
+  }
+
+  // מה שנכתב בדף נשמר, והפעולה שנקטעה ממשיכה לבד אחרי ההתחברות
+  function showLogin(next, refused) {
+    retry = next;
+    H.hide.forEach(function (id) { el(id).hidden = true; });
+    el('login').hidden = false;
+    el('loginText').textContent = refused ? 'החשבון ' + refused + ' לא מורשה, או שההתחברות פגה. אפשר לנסות שוב או לבחור חשבון אחר.' : H.text;
+    showButton(!refused);
+  }
+
+  function showButton(auto) {
+    if (!SETTINGS.CLIENT_ID) { el('loginText').textContent = 'האתר עוד לא מחובר ל-Google.'; return; }
+    if (!window.google || !google.accounts) { setTimeout(function () { showButton(auto); }, 200); return; }
+    if (!buttonReady) {
+      buttonReady = true;
+      google.accounts.id.initialize({ client_id: SETTINGS.CLIENT_ID, callback: signedIn, auto_select: true });
+      google.accounts.id.renderButton(el('googleButton'), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'he' });
+    }
+    if (auto) google.accounts.id.prompt();
+  }
+
+  function signedIn(r) {
+    token = r.credential;
+    try { email = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch (e) { email = ''; }
+    el('login').hidden = true;
+    H.back();
+    var next = retry; retry = null;
+    if (next) next();
+  }
+
+  function signOut() {
+    if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+    var old = session, done = function () { location.reload(); }; keep('');
+    if (old) send({ session: old, fn: 'logout' }).then(done, done); else done();
+  }
+
+  return { call: call, signOut: signOut, email: function () { return email; }, active: function () { return !!(token || session); } };
+}
